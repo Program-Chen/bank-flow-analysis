@@ -1,0 +1,54 @@
+{
+  "anomaly_type": "SPECIAL_FUND_CONTEXT_IDENTIFIED",
+  "confidence": 0.8,
+  "description": "识别到1笔带有明确专项或集体资金信息的入账，合计100000.00元。该结果只说明资金性质和需要核对的范围，不代表交易违法或异常。同一账户还命中默认分析规则：QUICK_IN_OUT、RETURN_FLOW，需结合原始流水判断是否与该笔资金有关。",
+  "involved_accounts": [
+    "6222000000000101"
+  ],
+  "involved_counterparties": [
+    "测试县财政局"
+  ],
+  "involved_transactions": [
+    "fund-in"
+  ],
+  "legacy_algorithm_version": "embedded-public-fund-v1",
+  "legacy_rule_id": "PUBLIC_COLLECTIVE_FUND_ATTENTION",
+  "legacy_thresholds": {
+    "explicit_phrase_min_amount": 1000,
+    "government_entity_min_amount": 10000
+  },
+  "linked_default_rule_ids": [
+    "QUICK_IN_OUT",
+    "RETURN_FLOW"
+  ],
+  "result_origin": "LEGACY_ADAPTER",
+  "risk_level": "medium",
+  "scenario_id": "SPECIAL_FUND_CONTEXT_ATTENTION",
+  "schema_version": 1,
+  "source_engine": "LEGACY_SPECIAL_FUND_ENGINE",
+  "supporting_facts": [
+    {
+      "description": "交易文本命中：乡村振兴专项资金",
+      "fact_type": "SPECIAL_FUND_TEXT_MATCH",
+      "transaction_ids": [
+        "fund-in"
+      ]
+    },
+    {
+      "description": "交易文本命中专项资金关键词",
+      "fact_type": "LEGACY_RULE_RESULT",
+      "legacy_result_id": "legacy-result-1"
+    },
+    {
+      "description": "同账户存在其他资金行为提示，但尚未确认与专项资金属于同一条资金链",
+      "fact_type": "LINKED_DEFAULT_RULES",
+      "rule_ids": [
+        "QUICK_IN_OUT",
+        "RETURN_FLOW"
+      ]
+    }
+  ],
+  "title": "专项/集体资金信息待核对",
+  "total_amount": 100000.0,
+  "transaction_count": 1
+}

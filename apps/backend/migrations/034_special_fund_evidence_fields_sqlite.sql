@@ -1,0 +1,11 @@
+ALTER TABLE special_fund_context_extensions ADD COLUMN fund_program_id TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN fund_policy_id TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN fund_policy_version TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN beneficiary_qualification TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN application_id TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN fund_project_id TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN acceptance_event_id TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN contract_id TEXT;
+ALTER TABLE special_fund_context_extensions ADD COLUMN invoice_ids_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE special_fund_context_extensions ADD COLUMN calculated_data_completeness REAL;
+ALTER TABLE special_fund_context_extensions ADD COLUMN completeness_items_json TEXT NOT NULL DEFAULT '[]';

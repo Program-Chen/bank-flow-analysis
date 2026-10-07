@@ -1,0 +1,11 @@
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direct_source_type VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS direct_source_subtype VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fund_nature VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS final_source VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_trace_status VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_confidence DOUBLE;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_basis VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_rule_code VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_manual_type VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_manual_note VARCHAR;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS source_review_status VARCHAR DEFAULT 'unreviewed';

@@ -1,0 +1,10 @@
+[project]
+name = "bank-flow-analysis-backend"
+version = "0.1.0"
+description = "本地银行流水智能分析系统后端"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+

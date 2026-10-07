@@ -1,0 +1,291 @@
+{
+  "account_profiles": [
+    {
+      "account_number": "6222000000000001",
+      "active_days": 7,
+      "behavior_risk_score": 64.166667,
+      "data_quality_score": 98.0,
+      "fused_risk_score": 53.22,
+      "graph_risk_score": 22.5,
+      "rapid_out_ratio": 0.5,
+      "risk_level": "medium",
+      "rule_risk_score": 85.0,
+      "temporal_risk_score": 50.0,
+      "total_expense": "160000.00",
+      "total_income": "200000.00",
+      "transaction_count": 12
+    },
+    {
+      "account_number": "6222000000000002",
+      "active_days": 3,
+      "behavior_risk_score": 48.888889,
+      "data_quality_score": 98.0,
+      "fused_risk_score": 41.8,
+      "graph_risk_score": 7.5,
+      "rapid_out_ratio": 0.888889,
+      "risk_level": "medium",
+      "rule_risk_score": 50.0,
+      "temporal_risk_score": 88.888889,
+      "total_expense": "140000.00",
+      "total_income": "90000.00",
+      "transaction_count": 3
+    },
+    {
+      "account_number": "6222000000000003",
+      "active_days": 4,
+      "behavior_risk_score": 18.333333,
+      "data_quality_score": 98.0,
+      "fused_risk_score": 18.97,
+      "graph_risk_score": 10.0,
+      "rapid_out_ratio": 0.333333,
+      "risk_level": "low",
+      "rule_risk_score": 25.0,
+      "temporal_risk_score": 33.333333,
+      "total_expense": "52000.00",
+      "total_income": "60000.00",
+      "transaction_count": 4
+    }
+  ],
+  "account_summaries": [
+    {
+      "account_number": "6222000000000001",
+      "active_days": 7,
+      "end_date": "2024-06-01",
+      "max_expense": "90000.00",
+      "max_income": "120000.00",
+      "net_income": "40000.00",
+      "start_date": "2024-01-01",
+      "total_expense": "160000.00",
+      "total_income": "200000.00",
+      "transaction_count": 12
+    },
+    {
+      "account_number": "6222000000000003",
+      "active_days": 4,
+      "end_date": "2024-05-04",
+      "max_expense": "52000.00",
+      "max_income": "20000.00",
+      "net_income": "8000.00",
+      "start_date": "2024-05-01",
+      "total_expense": "52000.00",
+      "total_income": "60000.00",
+      "transaction_count": 4
+    },
+    {
+      "account_number": "6222000000000002",
+      "active_days": 3,
+      "end_date": "2024-01-03",
+      "max_expense": "80000.00",
+      "max_income": "90000.00",
+      "net_income": "-50000.00",
+      "start_date": "2024-01-01",
+      "total_expense": "140000.00",
+      "total_income": "90000.00",
+      "transaction_count": 3
+    }
+  ],
+  "analysis_mode": "DEFAULT_ANALYSIS",
+  "fixture": "synthetic_default_analysis_v1",
+  "fund_path": {
+    "direction": "destination",
+    "first_level_amount": "100000.00",
+    "first_level_ratio": 0.8333,
+    "paths": [
+      {
+        "account_number": "6222000000000001",
+        "amount": "90000.00",
+        "counterparty_account": "6222000000000002",
+        "level": 1,
+        "transaction_id": "a-to-b"
+      },
+      {
+        "account_number": "6222000000000001",
+        "amount": "10000.00",
+        "counterparty_account": "6222000000000003",
+        "level": 1,
+        "transaction_id": "a-to-c"
+      },
+      {
+        "account_number": "6222000000000002",
+        "amount": "80000.00",
+        "counterparty_account": "6222000000000004",
+        "level": 2,
+        "transaction_id": "b-to-related"
+      },
+      {
+        "account_number": "6222000000000002",
+        "amount": "60000.00",
+        "counterparty_account": "6222000000000001",
+        "level": 2,
+        "transaction_id": "b-return-a"
+      }
+    ],
+    "source_amount": "120000.00"
+  },
+  "report_summary": {
+    "account_count": 3,
+    "evidence_transaction_ids": [
+      "a-batch-1",
+      "a-batch-2",
+      "a-batch-3",
+      "a-batch-4",
+      "a-batch-5",
+      "a-to-b",
+      "a-to-c",
+      "b-from-a",
+      "b-return-a",
+      "b-to-related",
+      "c-in-1",
+      "c-in-2",
+      "c-in-3",
+      "c-out",
+      "fund-in"
+    ],
+    "project_name": "默认分析回归样本",
+    "risk_count": 7,
+    "risk_rules": [
+      "RETURN_FLOW",
+      "QUICK_IN_OUT",
+      "SCATTER_IN_CONCENTRATED_OUT",
+      "QUICK_IN_OUT",
+      "FAN_IN_OUT",
+      "PUBLIC_COLLECTIVE_FUND_ATTENTION",
+      "BATCH_DISBURSEMENT"
+    ],
+    "transaction_count": 19
+  },
+  "risk_ranking": [
+    {
+      "accounts": [
+        "6222000000000001",
+        "6222000000000002"
+      ],
+      "confidence": 0.88,
+      "counterparties": [],
+      "risk_level": "high",
+      "rule_code": "RETURN_FLOW",
+      "transactions": [
+        "a-to-b",
+        "b-return-a"
+      ]
+    },
+    {
+      "accounts": [
+        "6222000000000002"
+      ],
+      "confidence": 0.86,
+      "counterparties": [],
+      "risk_level": "high",
+      "rule_code": "QUICK_IN_OUT",
+      "transactions": [
+        "b-from-a",
+        "b-return-a",
+        "b-to-related"
+      ]
+    },
+    {
+      "accounts": [
+        "6222000000000003"
+      ],
+      "confidence": 0.82,
+      "counterparties": [],
+      "risk_level": "high",
+      "rule_code": "SCATTER_IN_CONCENTRATED_OUT",
+      "transactions": [
+        "c-in-1",
+        "c-in-2",
+        "c-in-3",
+        "c-out"
+      ]
+    },
+    {
+      "accounts": [
+        "6222000000000001"
+      ],
+      "confidence": 0.86,
+      "counterparties": [],
+      "risk_level": "medium",
+      "rule_code": "QUICK_IN_OUT",
+      "transactions": [
+        "a-to-b",
+        "a-to-c",
+        "fund-in"
+      ]
+    },
+    {
+      "accounts": [
+        "6222000000000001"
+      ],
+      "confidence": 0.82,
+      "counterparties": [],
+      "risk_level": "medium",
+      "rule_code": "FAN_IN_OUT",
+      "transactions": [
+        "a-batch-1",
+        "a-batch-2",
+        "a-batch-3",
+        "a-batch-4",
+        "a-batch-5"
+      ]
+    },
+    {
+      "accounts": [
+        "6222000000000001"
+      ],
+      "confidence": 0.8,
+      "counterparties": [
+        "测试市财政局"
+      ],
+      "risk_level": "medium",
+      "rule_code": "PUBLIC_COLLECTIVE_FUND_ATTENTION",
+      "transactions": [
+        "fund-in"
+      ]
+    },
+    {
+      "accounts": [
+        "6222000000000001"
+      ],
+      "confidence": 0.76,
+      "counterparties": [],
+      "risk_level": "medium",
+      "rule_code": "BATCH_DISBURSEMENT",
+      "transactions": [
+        "a-batch-1",
+        "a-batch-2",
+        "a-batch-3",
+        "a-batch-4",
+        "a-batch-5"
+      ]
+    }
+  ],
+  "rule_hit_counts": {
+    "BATCH_DISBURSEMENT": 1,
+    "FAN_IN_OUT": 1,
+    "PUBLIC_COLLECTIVE_FUND_ATTENTION": 1,
+    "QUICK_IN_OUT": 2,
+    "RETURN_FLOW": 1,
+    "SCATTER_IN_CONCENTRATED_OUT": 1
+  },
+  "run_summary": {
+    "batch_counterparty_count": 1,
+    "fan_in_out_count": 1,
+    "feature_version": "2.0",
+    "integer_count": 0,
+    "periodic_count": 0,
+    "profile_count": 3,
+    "public_fund_attention_count": 1,
+    "quick_in_out_count": 2,
+    "rapid_zero_balance_count": 0,
+    "return_flow_count": 1,
+    "risk_count": 7,
+    "robust_amount_anomaly_count": 0,
+    "same_day_cash_count": 0,
+    "scatter_in_out_count": 1,
+    "split_transaction_count": 0,
+    "sudden_active_count": 0,
+    "test_then_large_count": 0
+  },
+  "schema_version": 1,
+  "stable_hash": "e01b5d56aa51e92b3294672556d3acde62a5a47a63b3d86c1765c966a5638368"
+}
