@@ -1,3 +1,5 @@
+import sys
+
 from app.core.config import settings
 from app.db.sqlite import get_sqlite_connection, run_sqlite_migrations
 from app.services.import_service import import_service
@@ -25,12 +27,18 @@ def test_open_original_file_uses_registered_read_only_copy(tmp_path, monkeypatch
     original.write_bytes(b"test")
     _register_source_file("p1", "f1", str(original))
     launched = []
-    monkeypatch.setattr("app.services.import_service.subprocess.Popen", lambda args, **kwargs: launched.append(args))
+    if sys.platform == "win32":
+        monkeypatch.setattr("app.services.import_service.os.startfile", launched.append)
+    else:
+        monkeypatch.setattr(
+            "app.services.import_service.subprocess.Popen",
+            lambda args, **kwargs: launched.append(args[-1]),
+        )
 
     result = import_service.open_original_file("p1", "f1")
 
     assert result == {"opened": True, "original_filename": "银行流水.xlsx"}
-    assert launched and launched[0][-1] == str(original.resolve())
+    assert launched == [str(original.resolve())]
 
 
 def test_open_original_file_rejects_path_outside_raw_storage(tmp_path, monkeypatch) -> None:
