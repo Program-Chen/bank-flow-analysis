@@ -33,6 +33,12 @@ def run_sqlite_migrations() -> None:
             if migration.name in applied:
                 continue
             script = migration.read_text(encoding="utf-8")
+            if migration.name == "037_expand_card_bin_catalog_sqlite.sql":
+                conn.executescript(
+                    f"BEGIN IMMEDIATE;\n{script}\n"
+                    f"INSERT INTO schema_migrations (filename) VALUES ('{migration.name}');\nCOMMIT;"
+                )
+                continue
             if migration.name in {
                 "021_person_information_sqlite.sql",
                 "025_flow_request_import_sync_sqlite.sql",

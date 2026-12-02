@@ -11,20 +11,33 @@ from app.db.sqlite import get_sqlite_connection, rows_to_dicts
 from app.services.import_service import import_service
 from app.services.field_mapping_service import FIELD_ALIASES, build_header_mapping, normalize_header
 from app.parsers.excel_parser import ExcelParser, OLE_SIGNATURE, ZIP_SIGNATURE
+from app.parsers.pdf_parser import PdfParser
 from app.core.config import settings
 
 
 class TemplateService:
     def match_file(self, source_file: dict) -> dict:
         """Return ranked template candidates and a transparent weighted match score."""
-        fingerprint = self._fingerprint(Path(source_file["stored_path"]), source_file["file_type"])
+        templates = [template for template in self.list_templates() if template["file_type"] == source_file["file_type"]]
+        reference_layouts = {template["id"]: self._reference_headers(template) for template in templates}
+        fingerprint = self._fingerprint(
+            Path(source_file["stored_path"]), source_file["file_type"],
+            include_reference_headers=any(reference_layouts.values()),
+        )
         filename_bank = Path(source_file["original_filename"]).stem.split("_", 1)[0].strip()
         detected_bank = source_file.get("detected_bank_name") or (filename_bank if "银行" in filename_bank else None)
         if detected_bank:
             fingerprint["detected_banks"] = list(dict.fromkeys([detected_bank, *fingerprint.get("detected_banks", [])]))
             fingerprint["titles"] = [detected_bank, *fingerprint.get("titles", [])]
-        templates = self.list_templates()
-        candidates = [self._score_template(template, fingerprint) for template in templates if template["file_type"] == source_file["file_type"]]
+        candidates = []
+        for template in templates:
+            candidate = self._score_template(template, fingerprint)
+            reference_headers = reference_layouts[template["id"]]
+            if reference_headers:
+                exact_match = fingerprint.get("reference_headers") == [reference_headers]
+                candidate["score"] = 97.0 if exact_match and not candidate["bank_conflict"] else 0.0
+                candidate["reference_layout_match"] = candidate["score"] > 0
+            candidates.append(candidate)
         candidates.sort(key=lambda item: item["score"], reverse=True)
         best = candidates[0] if candidates else None
         score = best["score"] if best else 0
@@ -58,12 +71,31 @@ class TemplateService:
             result["structure_features"] = {}
         return result
 
-    def _fingerprint(self, path: Path, file_type: str) -> dict:
+    @staticmethod
+    def _reference_headers(template: dict) -> list:
+        try:
+            features = json.loads(template.get("layout_features_json") or "{}")
+        except json.JSONDecodeError:
+            return []
+        return (features.get("reference_headers") or []) if isinstance(features, dict) else []
+
+    @staticmethod
+    def reference_header_signature(values) -> tuple:
+        headers = [str(value).strip() if value not in (None, "") else "" for value in values]
+        mapping = build_header_mapping(headers)
+        if len(mapping) < 4 or not ExcelParser._is_transaction_mapping(mapping):
+            return ()
+        return tuple((field, headers.index(header) + 1, normalize_header(header)) for field, header in sorted(mapping.items()))
+
+    def _fingerprint(self, path: Path, file_type: str, *, include_reference_headers: bool = False) -> dict:
+        reference_headers = set()
         if file_type in {"xlsx", "xls"}:
             headers, titles, sheets = [], [], []
             for sheet in self._excel_preview_rows(path, file_type, max_rows=80, max_cols=120):
                 sheets.append(sheet["name"])
                 for row in sheet["rows"]:
+                    if include_reference_headers and (signature := self.reference_header_signature(row)):
+                        reference_headers.add(signature)
                     values = [str(value).strip() for value in row if value not in (None, "")]
                     if values:
                         titles.extend(values[:3])
@@ -71,13 +103,18 @@ class TemplateService:
                             headers.extend(values)
             mapping = build_header_mapping(headers)
             detected_banks = list(dict.fromkeys(item for item in titles if "银行" in item and len(item) <= 60))
-            return {"file_type": file_type, "headers": headers, "standard_fields": sorted(mapping), "titles": titles[:40], "sheets": sheets, "detected_banks": detected_banks[:10]}
+            return {"file_type": file_type, "headers": headers, "standard_fields": sorted(mapping), "titles": titles[:40], "sheets": sheets, "detected_banks": detected_banks[:10], "reference_headers": [[list(cell) for cell in signature] for signature in sorted(reference_headers)]}
         if file_type == "pdf":
             with pdfplumber.open(path) as pdf:
                 first = "\n".join((page.extract_text() or "") for page in pdf.pages[:2])
+                if include_reference_headers:
+                    for page in pdf.pages[:2]:
+                        for headers, _ in PdfParser.page_tables(page):
+                            if signature := self.reference_header_signature(headers):
+                                reference_headers.add(signature)
                 titles = first.splitlines()[:40]
             mapping = build_header_mapping(titles)
-            return {"file_type": file_type, "headers": titles, "standard_fields": sorted(mapping), "titles": titles, "sheets": []}
+            return {"file_type": file_type, "headers": titles, "standard_fields": sorted(mapping), "titles": titles, "sheets": [], "reference_headers": [[list(cell) for cell in signature] for signature in sorted(reference_headers)]}
         return {"file_type": file_type, "headers": [], "standard_fields": [], "titles": [], "sheets": []}
 
     def _score_template(self, template: dict, fingerprint: dict) -> dict:

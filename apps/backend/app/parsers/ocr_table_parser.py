@@ -1,5 +1,8 @@
+import re
 
 from app.services.field_mapping_service import build_header_mapping
+
+DATE_CELL = re.compile(r"^(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}|\d{8})(?!\d)")
 
 
 class OcrTableParser:
@@ -11,6 +14,8 @@ class OcrTableParser:
             page_rows, detail = self._reconstruct_page(page, template_mapping or {})
             rows.extend(page_rows)
             diagnostics["pages"].append(detail)
+        if any(page.get("ambiguous_row") for page in diagnostics["pages"]):
+            rows = []
         diagnostics["reconstructed_rows"] = len(rows)
         diagnostics["requires_calibration"] = not bool(rows)
         return rows, diagnostics
@@ -27,10 +32,16 @@ class OcrTableParser:
         if not headers or "transaction_date" not in mapping or not {"transaction_amount", "income_amount", "expense_amount"}.intersection(mapping):
             return [], detail
         output = []
+        date_column = headers.index(mapping["transaction_date"])
         for index, values in enumerate(text_rows[header_index + 1:], start=header_index + 2):
-            if len(values) < max(2, len(headers) // 3):
+            if len(values) != len(headers):
+                if any(DATE_CELL.match(value.strip()) for value in values):
+                    detail["ambiguous_row"] = index
+                    return [], detail
                 continue
-            row = {headers[column]: values[column] if column < len(values) else None for column in range(len(headers))}
+            if not DATE_CELL.match(values[date_column].strip()):
+                continue
+            row = dict(zip(headers, values))
             row["_source_page"] = page.get("page")
             row["_source_row"] = index
             row["_ocr_confidence"] = round(sum(float(item.get("confidence") or 0) for item in grouped[index - 1]) / max(len(grouped[index - 1]), 1), 4)
@@ -54,7 +65,7 @@ class OcrTableParser:
 
     def _group_by_row(self, tokens: list[dict]) -> list[list[dict]]:
         # Vision/Paddle coordinates use x, y, width, height. Without coordinates, treat one OCR line as one row.
-        if not any(item.get("box") for item in tokens):
+        if not all(item.get("box") for item in tokens):
             return [[item] for item in tokens]
         buckets: list[list[dict]] = []
         for token in sorted(tokens, key=lambda item: (item["box"][1], item["box"][0])):

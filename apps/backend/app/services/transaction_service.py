@@ -12,6 +12,7 @@ from app.services.cleaning_service import infer_debit_credit, normalize_account_
 from app.services.verification_service import verify_balance_continuity
 from app.services.account_identity_service import account_identity_service
 from app.services.analysis_scope_service import analysis_scope_service
+from app.services.bank_identifier_service import bank_identifier_service
 
 
 def decimal_to_string(value: Decimal | None) -> str | None:
@@ -533,7 +534,6 @@ class TransactionService:
                 (project_id,),
             ).fetchall()
         metadata = {str(row["account_number"]): dict(row) for row in metadata_rows}
-        from app.services.bank_identifier_service import bank_identifier_service
         for item in items:
             meta = metadata.get(str(item["account_number"]), {})
             card_number = item.get("card_number") or meta.get("card_number")
@@ -547,6 +547,7 @@ class TransactionService:
                 account_number=item["account_number"],
                 card_number=card_number,
                 explicit_bank_name=item.get("bank_name") or None,
+                account_name=item.get("account_name"),
             )
             if not item.get("bank_name") and bank_recognition["status"] == "recognized":
                 item["bank_name"] = bank_recognition["display_name"] or ""
@@ -609,12 +610,16 @@ class TransactionService:
     def get_transaction_evidence(self, project_id: str, transaction_id: str) -> dict | None:
         with get_duckdb_connection() as conn:
             primary = conn.execute(
-                """SELECT source_file_id, source_page, source_row
+                """SELECT source_file_id, source_page, source_row,
+                          account_name, account_number, card_number, bank_name,
+                          counterparty_name, counterparty_account, counterparty_card_number,
+                          counterparty_bank, counterparty_bank_code
                    FROM transactions WHERE project_id = ? AND transaction_id = ?""",
                 [project_id, transaction_id],
             ).fetchone()
             if not primary:
                 return None
+            transaction = dict(zip((column[0] for column in conn.description), primary))
             duplicate_rows = conn.execute(
                 """SELECT source_file_id, source_page, source_row, match_basis, match_confidence
                    FROM transaction_duplicate_evidence
@@ -642,12 +647,27 @@ class TransactionService:
             source = file_map.get(str(item["source_file_id"]), {})
             item["original_filename"] = source.get("original_filename") or str(item["source_file_id"])
             item["source_file_status"] = source.get("import_status")
+        bank_recognition = bank_identifier_service.recognize(
+            account_number=transaction["account_number"],
+            card_number=transaction["card_number"],
+            explicit_bank_name=transaction["bank_name"],
+            account_name=transaction["account_name"],
+        )
+        counterparty_bank_recognition = bank_identifier_service.recognize(
+            account_number=transaction["counterparty_account"],
+            card_number=transaction["counterparty_card_number"],
+            explicit_bank_name=transaction["counterparty_bank"],
+            bank_code=transaction["counterparty_bank_code"],
+            account_name=transaction["counterparty_name"],
+        )
         return {
             "transaction_id": transaction_id,
             "analysis_record_count": 1,
             "source_evidence_count": len(locations),
             "duplicate_source_count": len(duplicate_rows),
             "locations": locations,
+            "bank_recognition": bank_recognition,
+            "counterparty_bank_recognition": counterparty_bank_recognition,
         }
 
     def update_transaction_fields(self, project_id: str, transaction_id: str, payload: dict) -> dict | None:

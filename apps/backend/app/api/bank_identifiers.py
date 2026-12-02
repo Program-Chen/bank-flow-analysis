@@ -12,6 +12,9 @@ class IdentifierPayload(BaseModel):
     identifier_value: str
     bank_name: str
     branch_name: str | None = None
+    bank_short_code: str | None = None
+    card_type: str | None = None
+    card_number_length: int | None = Field(default=None, ge=15, le=19)
     confidence: float = Field(default=0.9, ge=0.5, le=1)
     status: str = "active"
     notes: str | None = None

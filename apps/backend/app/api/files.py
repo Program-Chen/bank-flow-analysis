@@ -1,5 +1,5 @@
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 
@@ -25,6 +25,14 @@ class BatchDeleteRequest(BaseModel):
     source_file_ids: list[str]
 
 
+async def save_upload(file: UploadFile, directory: str) -> Path:
+    path = Path(directory) / f"upload{Path(file.filename or 'upload.bin').suffix}"
+    with path.open("wb") as temp:
+        while chunk := await file.read(1024 * 1024):
+            temp.write(chunk)
+    return path
+
+
 @router.get("", response_model=list[SourceFileOut])
 def list_files(project_id: str) -> list[dict]:
     if not project_service.get_project(project_id):
@@ -37,14 +45,11 @@ async def upload_file(project_id: str, file: UploadFile = File(...)) -> dict:
     if not project_service.get_project(project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
 
-    suffix = Path(file.filename or "upload.bin").suffix
-    with NamedTemporaryFile(delete=True, suffix=suffix) as temp:
-        while chunk := await file.read(1024 * 1024):
-            temp.write(chunk)
-        temp.flush()
+    with TemporaryDirectory() as directory:
+        path = await save_upload(file, directory)
         return import_service.register_file(
             project_id=project_id,
-            temp_path=Path(temp.name),
+            temp_path=path,
             original_filename=file.filename or "unknown",
         )
 
@@ -60,23 +65,20 @@ async def upload_files(project_id: str, files: list[UploadFile] = File(...)) -> 
     results, errors = [], []
     archives, skipped = [], []
     for file in files:
-        suffix = Path(file.filename or "upload.bin").suffix
         try:
-            with NamedTemporaryFile(delete=True, suffix=suffix) as temp:
-                while chunk := await file.read(1024 * 1024):
-                    temp.write(chunk)
-                temp.flush()
+            with TemporaryDirectory() as directory:
+                path = await save_upload(file, directory)
                 filename = file.filename or "unknown"
                 if Path(filename).suffix.lower() == ".zip":
                     extracted = import_service.register_zip(
-                        project_id=project_id, temp_path=Path(temp.name), original_filename=filename
+                        project_id=project_id, temp_path=path, original_filename=filename
                     )
                     archives.append(extracted["archive"])
                     results.extend(extracted["files"])
                     errors.extend({"filename": f"{filename}/{item['filename']}", "error": item["error"]} for item in extracted["errors"])
                     skipped.extend({"filename": f"{filename}/{item['filename']}", "reason": item["reason"]} for item in extracted["skipped"])
                 else:
-                    results.append(import_service.register_file(project_id=project_id, temp_path=Path(temp.name), original_filename=filename))
+                    results.append(import_service.register_file(project_id=project_id, temp_path=path, original_filename=filename))
         except Exception as exc:
             errors.append({"filename": file.filename or "unknown", "error": str(exc)})
     return {

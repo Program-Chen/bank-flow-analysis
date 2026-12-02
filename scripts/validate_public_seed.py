@@ -14,8 +14,11 @@ import duckdb
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC_MIGRATIONS = {
-    "bank_identifier_entries": "026_bank_identifier_library_sqlite.sql",
-    "legacy_special_fund_rule_mapping": "028_legacy_special_fund_mapping_sqlite.sql",
+    "bank_identifier_entries": (
+        "026_bank_identifier_library_sqlite.sql",
+        "037_expand_card_bin_catalog_sqlite.sql",
+    ),
+    "legacy_special_fund_rule_mapping": ("028_legacy_special_fund_mapping_sqlite.sql",),
 }
 
 
@@ -43,7 +46,9 @@ def validate_public_seed(seed: Path) -> dict:
             sqlite_counts[table] = count
             if table in STATIC_MIGRATIONS:
                 with sqlite3.connect(":memory:") as baseline:
-                    baseline.executescript((ROOT / "apps/backend/migrations" / STATIC_MIGRATIONS[table]).read_text(encoding="utf-8"))
+                    for filename in STATIC_MIGRATIONS[table]:
+                        migration = ROOT / "apps/backend/migrations" / filename
+                        baseline.executescript(migration.read_text(encoding="utf-8"))
                     columns = [row[1] for row in baseline.execute(f"PRAGMA table_info({quoted})") if row[1] not in {"created_at", "updated_at", "last_seen_at"}]
                     names = ",".join('"' + name + '"' for name in columns)
                     actual = conn.execute(f"SELECT {names} FROM {quoted} ORDER BY 1").fetchall()

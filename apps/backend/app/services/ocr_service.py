@@ -10,6 +10,8 @@ class OcrService:
     def available_engines(self) -> list[dict]:
         engines = []
         try:
+            import cv2  # noqa: F401
+            import paddle  # noqa: F401
             import paddleocr  # noqa: F401
             engines.append({"id": "paddle", "name": "PaddleOCR", "available": True, "offline": True})
         except ImportError:
@@ -63,14 +65,19 @@ class OcrService:
 
     def _preprocess(self, path: Path, source_file_id: str, page: int) -> Path:
         import cv2
-        image = cv2.imread(str(path))
+        import numpy as np
+
+        image = cv2.imdecode(np.frombuffer(path.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError("无法读取图像")
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         gray = cv2.fastNlMeansDenoising(gray, None, 10, 7, 21)
         binary = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 9)
         output = settings.ocr_dir / f"{source_file_id}_prepared_{page}.png"
-        cv2.imwrite(str(output), binary)
+        encoded, image_bytes = cv2.imencode(".png", binary)
+        if not encoded:
+            raise ValueError("无法保存 OCR 预处理图像")
+        output.write_bytes(image_bytes.tobytes())
         return output
 
     def _engine_name(self) -> str:
@@ -79,15 +86,24 @@ class OcrService:
     def _recognize(self, path: Path) -> list[dict]:
         try:
             from paddleocr import PaddleOCR
-            ocr = PaddleOCR(lang="ch", use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)
+            # oneDNN cannot run some PP-OCRv6 operators on the Windows CPU build.
+            ocr = PaddleOCR(
+                lang="ch", enable_mkldnn=False,
+                use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False,
+            )
             result = ocr.predict(str(path))
             lines = []
             for page in result:
                 texts = page.get("rec_texts", [])
                 scores = page.get("rec_scores", [])
-                for text, confidence in zip(texts, scores):
+                boxes = page.get("rec_boxes", [])
+                for index, (text, confidence) in enumerate(zip(texts, scores)):
                     if text:
-                        lines.append({"text": str(text), "confidence": float(confidence), "box": None})
+                        box = None
+                        if index < len(boxes):
+                            left, top, right, bottom = map(int, boxes[index])
+                            box = [left, top, right - left, bottom - top]
+                        lines.append({"text": str(text), "confidence": float(confidence), "box": box})
             return lines
         except ImportError:
             if platform.system() != "Darwin":

@@ -158,7 +158,14 @@ class AlgorithmService:
             between = nx.betweenness_centrality(graph, k=min(64, node_count), normalized=True, seed=20260711)
         else:
             between = {}
-        return {account: {"in_degree": graph.in_degree(account), "out_degree": graph.out_degree(account), "betweenness": between.get(account, 0.0)} for account in imported}
+        return {
+            account: {
+                "in_degree": graph.in_degree[account] if account in graph else 0,
+                "out_degree": graph.out_degree[account] if account in graph else 0,
+                "betweenness": between.get(account, 0.0),
+            }
+            for account in imported
+        }
 
     @staticmethod
     def _risk_metrics(project_id: str) -> dict[str, dict]:

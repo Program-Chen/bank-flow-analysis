@@ -263,17 +263,21 @@ def row_to_transaction(
         compound_descriptor = compound["descriptor"]
 
     raw_bank_name = value("bank_name")
+    account_name = normalize_name(value("account_name"))
+    counterparty_name = normalize_name(raw_counterparty_name)
     bank_recognition = bank_identifier_service.recognize(
         account_number=raw_account,
         card_number=raw_card_number,
         explicit_bank_name=str(raw_bank_name) if raw_bank_name not in (None, "") else None,
         fallback_bank_name=default_bank_name,
+        account_name=account_name,
     )
     counterparty_bank_recognition = bank_identifier_service.recognize(
         account_number=raw_counterparty_account,
         card_number=raw_counterparty_card_number,
         bank_code=value("counterparty_bank_code"),
         explicit_bank_name=str(raw_counterparty_bank) if raw_counterparty_bank not in (None, "") else None,
+        account_name=counterparty_name,
     )
     field_confidence["bank_name"] = bank_recognition["confidence"]
     field_confidence["counterparty_bank"] = counterparty_bank_recognition["confidence"]
@@ -298,7 +302,7 @@ def row_to_transaction(
         source_file_id=source_file_id,
         source_page=row.get("_source_page") or source_page,
         source_row=source_row,
-        account_name=normalize_name(value("account_name")),
+        account_name=account_name,
         account_number=normalize_account_number(raw_account) or "",
         card_number=normalize_account_number(raw_card_number),
         account_id_number=normalize_account_number(value("account_id_number")),
@@ -312,7 +316,7 @@ def row_to_transaction(
         debit_credit_flag=debit_credit_flag,
         transaction_type=str(value("transaction_type")) if value("transaction_type") not in (None, "") else None,
         balance=balance,
-        counterparty_name=normalize_name(raw_counterparty_name),
+        counterparty_name=counterparty_name,
         counterparty_account=account_identity_service.canonical_number(raw_counterparty_account, raw_counterparty_card_number),
         counterparty_card_number=normalize_account_number(raw_counterparty_card_number),
         counterparty_id_number=normalize_account_number(raw_counterparty_id_number),

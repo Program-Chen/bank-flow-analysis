@@ -294,8 +294,9 @@ class ImportService:
 
         from app.services.template_service import template_service
 
+        file_type = source_file["file_type"]
         document_type = self.classify_document(source_file)
-        if document_type == "unknown":
+        if document_type == "unknown" and file_type not in {"pdf", "jpg", "png"}:
             detail = "已抽样检查前80行，但没有找到可确认的交易表头；请打开文件核对内容或进入模板校准"
             self._update_parse_state(source_file_id, "needs_template_calibration", document_type=document_type, parse_error=detail)
             return {
@@ -307,7 +308,7 @@ class ImportService:
                 "import_status": "needs_template_calibration",
                 "learned_template_id": None,
             }
-        if document_type != "transaction_statement":
+        if document_type not in {"transaction_statement", "unknown"}:
             material_result = {"account_count": 0, "alias_count": 0}
             if document_type == "account_information" and source_file["file_type"] in {"xls", "xlsx"}:
                 from app.services.account_material_service import account_material_service
@@ -333,7 +334,6 @@ class ImportService:
                 conn.execute("UPDATE source_files SET detected_bank_name = ? WHERE id = ?", (detected_bank_name, source_file_id))
             source_file["detected_bank_name"] = detected_bank_name
 
-        file_type = source_file["file_type"]
         stored_path = Path(source_file["stored_path"])
         template_match = template_service.match_file(source_file)
         applied_template = template_service.get_template(template_id) if template_id else (template_match.get("best_match") if template_match.get("action") == "auto_apply" else None)
@@ -361,6 +361,11 @@ class ImportService:
             rows = parse_result.get("rows", [])
             if not rows:
                 ocr_result = ocr_service.load_result(source_file_id)
+                if not ocr_result and parse_result.get("ocr_required"):
+                    self._update_import_status(source_file_id, "ocr_required")
+                    if not any(engine["available"] for engine in ocr_service.available_engines()):
+                        raise ValueError("PDF没有可提取的文字层，请安装可用的本地 OCR 引擎后重试")
+                    ocr_result = ocr_service.process_file(stored_path, source_file_id)
                 if ocr_result:
                     rows, ocr_diagnostics = ocr_table_parser.reconstruct(ocr_result, applied_template.get("field_mapping") if applied_template else None)
                     if rows:
@@ -370,10 +375,7 @@ class ImportService:
                         self._update_import_status(source_file_id, "needs_template_calibration")
                         raise ValueError("OCR已完成但无法可靠重建表格，请使用模板校准器")
                 else:
-                    status = "ocr_required" if parse_result.get("ocr_required") else "needs_template_calibration"
-                    self._update_import_status(source_file_id, status)
-                    if status == "ocr_required":
-                        raise ValueError("PDF没有可提取的文字层，当前文件需要OCR处理")
+                    self._update_import_status(source_file_id, "needs_template_calibration")
                     raise ValueError("PDF已提取文字但未识别到表格，请使用模板校准器")
         elif file_type in {"jpg", "png"}:
             ocr_result = ocr_service.process_file(stored_path, source_file_id)
@@ -443,7 +445,10 @@ class ImportService:
         )
         status = "needs_review" if review_count else "parsed"
         learned_template_id = None
-        if file_type in {"xls", "xlsx"} and len(row_errors) <= max(3, int(len(rows) * 0.01)):
+        using_reference_layout = applied_template and (
+            applied_template.get("reference_layout_match") or template_service._reference_headers(applied_template)
+        )
+        if file_type in {"xls", "xlsx"} and not using_reference_layout and len(row_errors) <= max(3, int(len(rows) * 0.01)):
             learned_template_id = template_service.learn_successful_excel_template(source_file, parse_result)
         applied_template_id = (
             (applied_template.get("id") or applied_template.get("template_id")) if applied_template else learned_template_id
@@ -451,6 +456,7 @@ class ImportService:
         self._update_parse_state(
             source_file_id,
             status,
+            document_type="transaction_statement",
             parse_error=None,
             applied_template_id=applied_template_id,
             parsed=True,
@@ -595,6 +601,9 @@ class ImportService:
                         material_alias_count += (result.get("material_result") or {}).get("alias_count", 0)
                     elif result["import_status"] == "needs_review":
                         review += 1
+                    elif result["import_status"] != "parsed":
+                        file_state = self.get_file(project_id, source_file["id"]) or {}
+                        failed.append({"source_file_id": source_file["id"], "filename": source_file["original_filename"], "error": file_state.get("parse_error") or "未能可靠识别交易，请校准模板"})
                     else:
                         success += 1
                 except Exception as exc:
