@@ -5,16 +5,16 @@
         <h2>{{ pageTitle('/projects') }}</h2>
       </div>
       <div class="page-actions">
-        <el-button circle title="刷新项目" :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
-        <el-button type="primary" @click="openCreate"><el-icon><Plus /></el-icon>新建项目</el-button>
+        <el-button :icon="RefreshCw" aria-label="刷新项目" title="刷新项目" :loading="loading" @click="load" />
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建项目</el-button>
       </div>
     </header>
 
     <div class="project-overview">
-      <div><span>在办项目</span><strong>{{ activeProjectCount }}</strong><small>共 {{ projects.length }} 个项目</small></div>
-      <div><span>原始材料</span><strong>{{ totalFiles.toLocaleString('zh-CN') }}</strong><small>全部项目已登记文件</small></div>
-      <div><span>有效流水</span><strong>{{ totalTransactions.toLocaleString('zh-CN') }}</strong><small>已完成标准化入库</small></div>
-      <div><span>待处理事项</span><strong class="attention">{{ totalPending.toLocaleString('zh-CN') }}</strong><small>人工复核与风险线索</small></div>
+      <div><span class="metric-label"><FolderOpen aria-hidden="true" />在办项目</span><strong>{{ activeProjectCount }}</strong><small>共 {{ projects.length }} 个项目</small></div>
+      <div><span class="metric-label"><FileText aria-hidden="true" />原始材料</span><strong>{{ totalFiles.toLocaleString('zh-CN') }}</strong><small>全部项目已登记文件</small></div>
+      <div><span class="metric-label"><ReceiptText aria-hidden="true" />有效流水</span><strong>{{ totalTransactions.toLocaleString('zh-CN') }}</strong><small>已完成标准化入库</small></div>
+      <div><span class="metric-label"><ClipboardCheck aria-hidden="true" />待处理事项</span><strong class="attention">{{ totalPending.toLocaleString('zh-CN') }}</strong><small>人工复核与风险线索</small></div>
     </div>
 
     <div class="project-toolbar">
@@ -26,39 +26,47 @@
     </div>
 
     <div v-if="projects.length" class="project-workspace">
-      <div class="project-list-panel">
+      <ul v-if="compact" class="project-picker" aria-label="项目列表">
+        <li v-for="project in filteredProjects" :key="project.id">
+          <button type="button" :aria-pressed="selectedProject?.id === project.id" @click="selectProject(project)">
+            <strong>{{ project.project_name }}</strong>
+            <span>{{ project.project_code }} · {{ number(project.transaction_count) }} 笔流水</span>
+          </button>
+        </li>
+      </ul>
+      <div v-else class="project-list-panel">
         <el-table
           :data="filteredProjects"
           row-key="id"
-          stripe
           highlight-current-row
-          height="calc(100vh - 330px)"
+          :current-row-key="selectedProject?.id"
+          max-height="min(55dvh, 560px)"
           v-loading="loading"
           @row-click="selectProject"
         >
-          <el-table-column prop="project_name" label="项目" min-width="230" fixed>
+          <el-table-column prop="project_name" label="项目" min-width="218" fixed>
             <template #default="{ row }">
               <div class="project-name-cell"><strong>{{ row.project_name }}</strong><span>{{ row.project_code }}</span></div>
             </template>
           </el-table-column>
-          <el-table-column prop="transaction_count" label="数据规模" min-width="155">
+          <el-table-column prop="transaction_count" label="数据规模" min-width="132">
             <template #default="{ row }">
               <div class="data-size-cell"><strong>{{ number(row.transaction_count) }} 笔</strong><span>{{ number(row.source_file_count) }} 份材料</span></div>
             </template>
           </el-table-column>
-          <el-table-column prop="pending_review_count" label="待处理" min-width="145">
+          <el-table-column prop="pending_review_count" label="待处理" min-width="115">
             <template #default="{ row }">
               <div class="pending-cell"><span v-if="row.pending_review_count" class="pending-warning">复核 {{ number(row.pending_review_count) }}</span><span v-if="row.risk_clue_count">线索 {{ number(row.risk_clue_count) }}</span><span v-if="!row.pending_review_count && !row.risk_clue_count" class="muted">暂无</span></div>
             </template>
           </el-table-column>
           <el-table-column prop="last_activity_at" label="最近活动" width="165"><template #default="{ row }">{{ formatLocalDateTime(row.last_activity_at || row.updated_at) }}</template></el-table-column>
-          <el-table-column label="操作" width="140" fixed="right">
+          <el-table-column label="操作" width="118" fixed="right">
             <template #default="{ row }"><el-button type="primary" link @click.stop="selectProject(row)">查看</el-button><el-button link @click.stop="openEdit(row)">编辑</el-button></template>
           </el-table-column>
         </el-table>
       </div>
 
-      <aside v-if="selectedProject" class="project-detail-panel">
+      <aside v-if="selectedProject" ref="projectDetails" class="project-detail-panel" tabindex="-1">
         <div class="detail-heading">
           <div><span class="project-code">{{ selectedProject.project_code }}</span><h3>{{ selectedProject.project_name }}</h3></div>
           <el-tag :type="selectedProject.status === 'active' ? 'success' : 'info'">{{ statusLabel(selectedProject.status) }}</el-tag>
@@ -80,15 +88,15 @@
 
         <div class="quick-title">进入项目</div>
         <div class="quick-actions">
-          <el-button @click="openWorkspace('/imports')"><el-icon><Upload /></el-icon>材料导入</el-button>
-          <el-button @click="openWorkspace('/transactions')"><el-icon><Tickets /></el-icon>流水明细</el-button>
-          <el-button @click="openWorkspace('/statistics')"><el-icon><DataAnalysis /></el-icon>统计分析</el-button>
-          <el-button @click="openWorkspace('/accounts')"><el-icon><User /></el-icon>人员与机构</el-button>
+          <el-button :icon="Upload" @click="openWorkspace('/imports')">材料导入</el-button>
+          <el-button :icon="ReceiptText" @click="openWorkspace('/transactions')">流水明细</el-button>
+          <el-button :icon="ChartNoAxesCombined" @click="openWorkspace('/statistics')">统计分析</el-button>
+          <el-button :icon="UsersRound" @click="openWorkspace('/accounts')">人员与机构</el-button>
         </div>
 
         <div class="detail-actions">
-          <el-button @click="openEdit(selectedProject)"><el-icon><Edit /></el-icon>编辑项目信息</el-button>
-          <el-button type="danger" plain :loading="deletingId === selectedProject.id" @click="confirmDelete(selectedProject)"><el-icon><Delete /></el-icon>删除项目</el-button>
+          <el-button :icon="Pencil" @click="openEdit(selectedProject)">编辑项目信息</el-button>
+          <el-button type="danger" plain :icon="Trash2" :loading="deletingId === selectedProject.id" @click="confirmDelete(selectedProject)">删除项目</el-button>
         </div>
       </aside>
     </div>
@@ -114,16 +122,22 @@
 
 <script setup lang="ts">
 import { pageTitle } from '../../utils/navigation'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { DataAnalysis, Delete, Edit, Plus, Refresh, Search, Tickets, Upload, User } from '@element-plus/icons-vue'
+import {
+  ChartNoAxesCombined, ClipboardCheck, FileText, FolderOpen, Pencil, Plus,
+  ReceiptText, RefreshCw, Search, Trash2, Upload, UsersRound,
+} from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import { createProject, deleteProject, fetchProjects, updateProject } from '../../api/projects'
 import type { Project } from '../../types/project'
 import { formatLocalDateTime } from '../../utils/datetime'
+import { useCompactViewport } from '../../utils/useCompactViewport'
 
 const router = useRouter()
+const compact = useCompactViewport()
+const projectDetails = ref<HTMLElement>()
 const projects = ref<Project[]>([])
 const selectedProjectId = ref('')
 const loading = ref(false)
@@ -157,7 +171,14 @@ async function load() {
   finally { loading.value = false }
 }
 
-function selectProject(project: Project) { selectedProjectId.value = project.id }
+async function selectProject(project: Project) {
+  selectedProjectId.value = project.id
+  if (compact.value) {
+    await nextTick()
+    projectDetails.value?.focus({ preventScroll: true })
+    projectDetails.value?.scrollIntoView({ block: 'start' })
+  }
+}
 function openCreate() { dialogMode.value = 'create'; resetForm(); dialogVisible.value = true }
 function openEdit(project: Project) {
   dialogMode.value = 'edit'; editingId.value = project.id
@@ -207,5 +228,78 @@ onMounted(load)
 </script>
 
 <style scoped>
-.project-page{padding:0;overflow:hidden}.page-header{padding:20px 22px}.page-actions{display:flex;align-items:center;gap:8px}.project-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid #dfe7f0}.project-overview>div{padding:16px 22px;border-right:1px solid #e3eaf2}.project-overview>div:last-child{border-right:0}.project-overview span,.project-overview small{display:block}.project-overview span{color:#6b7a90;font-size:13px}.project-overview strong{display:block;margin:5px 0 3px;color:#1c3b62;font-size:24px;line-height:1.1}.project-overview strong.attention{color:#b45f25}.project-overview small{color:#8a97a8;font-size:12px}.project-toolbar{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid #dfe7f0;background:#f8fafc}.project-search{width:320px}.result-count{margin-left:auto;color:#76869b;font-size:13px}.project-workspace{display:grid;grid-template-columns:minmax(0,1fr) 350px;min-height:0}.project-list-panel{min-width:0;padding:14px 0 0 14px}.project-detail-panel{min-width:0;padding:20px;border-left:1px solid #dfe7f0;background:#fbfcfe}.project-name-cell strong,.project-name-cell span,.data-size-cell strong,.data-size-cell span{display:block}.project-name-cell strong{color:#213d60;font-size:14px}.project-name-cell span,.data-size-cell span{margin-top:3px;color:#7a899c;font-size:12px}.data-size-cell strong{font-weight:650}.pending-cell{display:flex;flex-wrap:wrap;gap:5px 10px;font-size:12px}.pending-warning{color:#b45f25}.detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.detail-heading h3{margin:5px 0 0;color:#1b3555;font-size:20px;line-height:1.35}.project-code{color:#2a6dad;font-size:12px;font-weight:650}.project-description{min-height:42px;margin:14px 0 18px;color:#65768c;line-height:1.6}.project-meta{margin:0;border-top:1px solid #e1e8f0}.project-meta>div{display:grid;grid-template-columns:76px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid #e8edf3}.project-meta dt{color:#7b8a9d}.project-meta dd{margin:0;color:#384d68;overflow-wrap:anywhere}.detail-metrics{display:grid;grid-template-columns:1fr 1fr;margin-top:18px;border-top:1px solid #dfe7f0;border-left:1px solid #dfe7f0}.detail-metrics>div{padding:12px;border-right:1px solid #dfe7f0;border-bottom:1px solid #dfe7f0}.detail-metrics span,.detail-metrics strong{display:block}.detail-metrics span{color:#75859a;font-size:12px}.detail-metrics strong{margin-top:3px;color:#203d61;font-size:17px}.quick-title{margin:20px 0 8px;color:#52657d;font-size:13px;font-weight:650}.quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.quick-actions .el-button{justify-content:flex-start;margin:0}.detail-actions{display:flex;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid #e1e8f0}.detail-actions .el-button{flex:1;margin:0}.project-form .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.project-form :deep(.el-date-editor){width:100%}@media(max-width:1100px){.project-workspace{grid-template-columns:1fr}.project-detail-panel{border-top:1px solid #dfe7f0;border-left:0}.project-list-panel{padding-right:14px}.project-overview{grid-template-columns:1fr 1fr}.project-overview>div:nth-child(2){border-right:0}}@media(max-width:700px){.project-overview,.project-form .form-grid{grid-template-columns:1fr}.project-toolbar,.page-header{align-items:stretch;flex-direction:column}.project-search{width:100%}.result-count{margin-left:0}.project-overview>div{border-right:0}.quick-actions{grid-template-columns:1fr}}
+.project-page .page-header { align-items: center; margin-bottom: 18px; border: 0; padding: 0; }
+.project-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.project-overview > div, .project-list-panel, .project-detail-panel {
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+.project-overview > div { padding: 17px 18px; }
+.project-overview span, .project-overview small { display: block; color: var(--app-muted); }
+.project-overview .metric-label { display: flex; align-items: center; gap: 8px; }
+.metric-label .lucide { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 50%; background: var(--app-accent-soft); color: var(--app-accent); }
+.project-overview span { font-size: 13px; font-weight: 550; }
+.project-overview strong {
+  display: block;
+  margin: 7px 0;
+  font-size: clamp(21px, 2.9vw, 32px);
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.project-overview strong.attention, .pending-warning { color: var(--app-warning); }
+.project-overview small { font-size: 12px; line-height: 1.5; }
+.project-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 20px 0 11px; }
+.project-search { width: min(320px, 100%); }
+.result-count { margin-left: auto; color: var(--app-muted); font-size: 12px; }
+.project-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(295px, 330px); gap: 16px; align-items: start; }
+.project-list-panel { overflow: hidden; }
+.project-list-panel :deep(.el-table__inner-wrapper::before) { display: none; }
+.project-list-panel :deep(.el-table__row) { cursor: pointer; }
+.project-detail-panel { padding: 18px; }
+.project-name-cell strong, .project-name-cell span, .data-size-cell strong, .data-size-cell span { display: block; }
+.project-name-cell strong { font-size: 14px; }
+.project-name-cell span, .data-size-cell span { margin-top: 4px; color: var(--app-muted); font-size: 12px; }
+.pending-cell { display: flex; flex-wrap: wrap; gap: 5px 10px; font-size: 12px; }
+.detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.detail-heading h3 { margin: 5px 0 0; font-size: 18px; line-height: 1.4; }
+.project-code { color: var(--app-accent); font-size: 12px; font-weight: 600; }
+.project-description { margin: 12px 0 16px; color: var(--app-muted); line-height: 1.55; font-size: 13px; }
+.project-meta { margin: 0; border-top: 1px solid var(--app-border); font-size: 13px; }
+.project-meta > div { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--app-border); }
+.project-meta dt { color: var(--app-muted); }
+.project-meta dd { margin: 0; overflow-wrap: anywhere; }
+.detail-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.detail-metrics > div { padding: 9px 11px; background: var(--app-subtle); border-radius: 6px; }
+.detail-metrics span, .detail-metrics strong { display: block; }
+.detail-metrics span { color: var(--app-muted); font-size: 12px; }
+.detail-metrics strong { margin-top: 4px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.quick-title { margin: 18px 0 8px; font-size: 13px; font-weight: 650; }
+.quick-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.quick-actions .el-button { justify-content: flex-start; margin: 0; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--app-border); }
+.detail-actions .el-button { flex: 1; margin: 0; }
+.project-form .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.project-form :deep(.el-date-editor) { width: 100%; }
+.project-picker { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.project-picker button { display: grid; gap: 5px; width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--app-border); border-radius: 8px; background: var(--app-surface); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.project-picker button[aria-pressed="true"] { border-color: var(--app-accent); background: var(--app-accent-soft); }
+.project-picker span { color: var(--app-muted); font-size: 12px; }
+@media (max-width: 1170px) {
+  .project-workspace { grid-template-columns: minmax(0, 1fr); }
+  .project-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .project-overview { gap: 8px; }
+  .project-overview > div { padding: 11px 12px; }
+  .project-search { width: 100%; }
+  .project-detail-panel { scroll-margin-top: 12px; }
+  .detail-heading > div, .detail-metrics > div { min-width: 0; overflow-wrap: anywhere; }
+}
+@media (max-width: 440px) { .project-form .form-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

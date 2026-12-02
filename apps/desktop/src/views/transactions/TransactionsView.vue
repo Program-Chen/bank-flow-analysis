@@ -1,10 +1,10 @@
 <template>
-  <div class="section">
+  <div class="section transactions-page">
     <div class="header">
       <div>
         <h2>{{ pageTitle('/transactions') }}</h2>
       </div>
-      <el-button :disabled="!projectId || !accountNumber" @click="loadTransactions">刷新</el-button>
+      <el-button :icon="RefreshCw" :disabled="!projectId || !accountNumber" @click="loadTransactions">刷新</el-button>
     </div>
 
     <el-form class="toolbar" label-width="90px" @submit.prevent>
@@ -30,9 +30,9 @@
         <el-input v-model="keyword" clearable placeholder="账号、交易对手、摘要或开户行" @keyup.enter="resetAndLoad" />
       </el-form-item>
       <el-form-item class="primary-actions">
-        <el-button type="primary" @click="resetAndLoad">查询</el-button>
-        <el-button :class="{ 'is-filtering': advancedFilterCount > 0 }" @click="advancedVisible = !advancedVisible">
-          <el-icon><Filter /></el-icon>高级筛选<span v-if="advancedFilterCount" class="filter-count">{{ advancedFilterCount }}</span>
+        <el-button type="primary" :icon="Search" @click="resetAndLoad">查询</el-button>
+        <el-button :icon="ListFilter" :aria-expanded="advancedVisible" :class="{ 'is-filtering': advancedFilterCount > 0 }" @click="advancedVisible = !advancedVisible">
+          高级筛选<span v-if="advancedFilterCount" class="filter-count">{{ advancedFilterCount }}</span>
         </el-button>
       </el-form-item>
       </div>
@@ -77,14 +77,31 @@
       <span>当前有 {{ columnFilterCount }} 列筛选正在生效，候选清单会随其他条件联动更新。</span>
       <el-button link type="primary" @click="clearColumnFilters">只清除列筛选</el-button>
     </div>
-    <el-table :data="renderedTransactions" stripe border :height="transactionTableHeight" v-loading="loading" :empty-text="transactionEmptyText" :row-class-name="transactionRowClass" @scroll="handleTableScroll" @row-click="openTransactionDetail">
+    <el-segmented v-if="compact" v-model="compactView" :options="compactViews" aria-label="流水显示方式" class="transaction-view-switch" />
+    <div v-if="compact && compactView === 'list'" v-loading="loading" class="transaction-list">
+      <el-empty v-if="!renderedTransactions.length" :description="transactionEmptyText" :image-size="56" />
+      <ul v-else aria-label="交易列表">
+        <li v-for="row in renderedTransactions" :key="row.transaction_id">
+          <button type="button" class="transaction-card" @click="openTransactionDetail(row)">
+            <strong>{{ row.counterparty_name || '交易对手未识别' }}</strong>
+            <span class="transaction-date">{{ row.transaction_date || '日期待确认' }} {{ row.transaction_time }}</span>
+            <span v-if="row.transaction_summary" class="transaction-description">{{ row.transaction_summary }}</span>
+            <span v-if="Number(row.income_amount) > 0" class="transaction-income">收入 {{ formatAmount(row.income_amount) }}</span>
+            <span v-if="Number(row.expense_amount) > 0" class="transaction-expense">支出 {{ formatAmount(row.expense_amount) }}</span>
+            <span class="transaction-status">{{ transactionStatusLabel(row.verification_status) }}</span>
+          </button>
+        </li>
+      </ul>
+      <el-button v-if="renderedTransactions.length < filteredTransactions.length" class="transaction-more" @click="renderLimit += 100">显示更多流水</el-button>
+    </div>
+    <el-table v-else :data="renderedTransactions" stripe :max-height="compact ? 'min(56dvh, 460px)' : transactionTableHeight" v-loading="loading" :empty-text="transactionEmptyText" :row-class-name="transactionRowClass" @scroll="handleTableScroll" @row-click="openTransactionDetail">
       <el-table-column prop="transaction_date" width="130"><template #header><TableColumnFilter mode="select" label="交易日期" :load-options="() => columnOptions('transaction_date')" v-model="columnFilters.transaction_date" /></template></el-table-column>
       <el-table-column prop="transaction_time" width="115"><template #header><TableColumnFilter mode="select" label="交易时间" :load-options="() => columnOptions('transaction_time')" v-model="columnFilters.transaction_time" /></template></el-table-column>
       <el-table-column prop="account_name" min-width="180"><template #header><TableColumnFilter mode="select" label="本方户名" :load-options="() => columnOptions('account_name')" v-model="columnFilters.account_name" /></template></el-table-column>
-      <el-table-column prop="account_number" min-width="180"><template #header><TableColumnFilter mode="select" label="本方账号" :load-options="() => columnOptions('account_number')" v-model="columnFilters.account_number" /></template></el-table-column>
-      <el-table-column prop="income_amount" width="130" sortable :sort-method="sortNumber('income_amount')"><template #header><TableColumnFilter label="收入" mode="number" :load-options="() => numericColumnOptions('income_amount')" v-model="columnFilters.income_amount" /></template></el-table-column>
-      <el-table-column prop="expense_amount" width="130" sortable :sort-method="sortNumber('expense_amount')"><template #header><TableColumnFilter label="支出" mode="number" :load-options="() => numericColumnOptions('expense_amount')" v-model="columnFilters.expense_amount" /></template></el-table-column>
-      <el-table-column prop="balance" width="140" sortable :sort-method="sortNumber('balance')"><template #header><TableColumnFilter label="余额" mode="number" :load-options="() => numericColumnOptions('balance')" v-model="columnFilters.balance" /></template></el-table-column>
+      <el-table-column prop="account_number" min-width="184" show-overflow-tooltip><template #header><TableColumnFilter mode="select" label="本方账号" :load-options="() => columnOptions('account_number')" v-model="columnFilters.account_number" /></template></el-table-column>
+      <el-table-column prop="income_amount" align="right" width="130" sortable :sort-method="sortNumber('income_amount')"><template #header><TableColumnFilter label="收入" mode="number" :load-options="() => numericColumnOptions('income_amount')" v-model="columnFilters.income_amount" /></template><template #default="{ row }">{{ row.income_amount == null ? "—" : formatAmount(row.income_amount) }}</template></el-table-column>
+      <el-table-column prop="expense_amount" align="right" width="130" sortable :sort-method="sortNumber('expense_amount')"><template #header><TableColumnFilter label="支出" mode="number" :load-options="() => numericColumnOptions('expense_amount')" v-model="columnFilters.expense_amount" /></template><template #default="{ row }">{{ row.expense_amount == null ? "—" : formatAmount(row.expense_amount) }}</template></el-table-column>
+      <el-table-column prop="balance" align="right" width="140" sortable :sort-method="sortNumber('balance')"><template #header><TableColumnFilter label="余额" mode="number" :load-options="() => numericColumnOptions('balance')" v-model="columnFilters.balance" /></template><template #default="{ row }">{{ row.balance == null ? "—" : formatAmount(row.balance) }}</template></el-table-column>
       <el-table-column prop="counterparty_name" min-width="160"><template #header><TableColumnFilter mode="select" label="交易对手" :load-options="() => columnOptions('counterparty_name')" v-model="columnFilters.counterparty_name" /></template><template #default="{ row }"><el-link v-if="row.counterparty_name" type="primary" :underline="false" @click.stop="openEntityBuilder(row)">{{ row.counterparty_name }}</el-link><span v-else>-</span></template></el-table-column>
       <el-table-column prop="counterparty_account" min-width="180"><template #header><TableColumnFilter mode="select" label="交易对手账号" :load-options="() => columnOptions('counterparty_account')" v-model="columnFilters.counterparty_account" /></template></el-table-column>
       <el-table-column prop="counterparty_bank" min-width="220"><template #header><TableColumnFilter mode="select" label="对方开户行" :load-options="() => columnOptions('counterparty_bank')" v-model="columnFilters.counterparty_bank" /></template></el-table-column>
@@ -202,7 +219,7 @@
 </template>
 
 <script setup lang="ts">
-import { Filter } from '@element-plus/icons-vue'
+import { ListFilter, RefreshCw, Search } from '@lucide/vue'
 import { pageTitle } from '../../utils/navigation'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -215,6 +232,7 @@ import TableColumnFilter from '../../components/TableColumnFilter.vue'
 import TransactionEvidenceDrawer from '../../components/TransactionEvidenceDrawer.vue'
 import { accountOwnerKey, accountsForOwner, buildAccountOwnerOptions, groupAccountOwnerOptions } from '../../utils/accountScope'
 import { apiErrorText, formatAmount } from '../../utils/display'
+import { useCompactViewport } from '../../utils/useCompactViewport'
 import { transactionStatusLabel } from '../../utils/labels'
 import { rememberProjectId, resolveProjectId } from '../../utils/projectSelection'
 import { buildTableFilterOptions, filterTableRows, hasTableFilterValue } from '../../utils/tableFilters'
@@ -240,6 +258,9 @@ const loading = ref(false)
 const isHydrating = ref(false)
 let loadRequestId = 0
 const renderLimit = ref(100)
+const compact = useCompactViewport()
+const compactView = ref<'list' | 'table'>('list')
+const compactViews = [{ label: '列表', value: 'list' }, { label: '完整表格', value: 'table' }]
 const summary = ref({ income: '0', expense: '0', net: '0', count: 0 })
 const entityDialogVisible = ref(false)
 const entityDraft = ref('')
@@ -259,7 +280,7 @@ const entityEntryCount = computed(() => entityResult.value ? ['people','companie
 const columnFilters = ref<Record<string, any>>({ transaction_date: '', transaction_time: '', account_name: '', account_number: '', income_amount: {}, expense_amount: {}, balance: {}, counterparty_name: '', counterparty_account: '', counterparty_bank: '', direct_source_type: '', fund_nature: '', source_trace_status: '', direct_destination_type: '', fund_use_nature: '', destination_trace_status: '', risk_level: '', transaction_summary: '', verification_status: '' })
 const hasActiveFilters=computed(()=>!!keyword.value||dateRange.value.length>0||!!direction.value||!!minAmount.value||!!maxAmount.value||!!verificationStatus.value||Object.values(columnFilters.value).some(hasTableFilterValue))
 const advancedFilterCount=computed(()=>[dateRange.value.length>0,direction.value,minAmount.value,maxAmount.value,verificationStatus.value].filter(Boolean).length)
-const transactionTableHeight=computed(()=>advancedVisible.value?'calc(100vh - 472px)':'calc(100vh - 394px)')
+const transactionTableHeight=computed(()=>advancedVisible.value?'max(220px, calc(100dvh - 472px))':'max(220px, calc(100dvh - 394px))')
 const sourceDialogVisible = ref(false); const sourceTarget = ref<TransactionPreview | null>(null); const manualSourceType = ref(''); const manualSourceNote = ref(''); const savingSource = ref(false)
 const transactionDetailVisible = ref(false); const selectedTransaction = ref<TransactionPreview | null>(null)
 const sourceTypeOptions = ['现金存入','本人账户转入','微信提现/结算','支付宝提现/结算','工资收入','劳务收入','报销款','经营收入','借款融资','理财赎回','退款返还','保险赔付','政府社保','家庭往来','他人转账','企业或组织转入','来源不明']
@@ -492,68 +513,83 @@ onMounted(loadProjects)
 </script>
 
 <style scoped>
+.transactions-page > .header { align-items: center; }
 .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
-.toolbar { margin-bottom: 8px; padding: 12px 14px 2px; border: 1px solid #dce5ef; background: #f8fafd; }
-.toolbar{border-left:0;border-right:0;background:#f5f7f6}
-@media(max-width:760px){
-  .primary-filters,.advanced-filters{display:block}
-  .primary-filters :deep(.el-form-item),.advanced-filters :deep(.el-form-item){width:100%}
-  .toolbar .el-select,.toolbar .el-input{width:100%}
-  .amount-range .el-input{width:100px}
-  .primary-actions{margin-left:0}
-  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .stat{padding:12px 10px;min-width:0}
-  .stat strong{font-size:16px;overflow-wrap:anywhere}
-  .active-column-filter-bar{flex-wrap:wrap}
-}
+.toolbar { margin-bottom: 8px; padding: 12px 14px 2px; border: 1px solid var(--app-border); border-radius: var(--app-radius); background: var(--app-surface); box-shadow: var(--app-shadow); }
 .primary-filters, .advanced-filters { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .primary-filters { align-items: flex-start; }
 .primary-filters :deep(.el-form-item), .advanced-filters :deep(.el-form-item) { flex: 0 0 auto; }
 .toolbar :deep(.el-form-item__label) { white-space: nowrap; word-break: keep-all; }
-.advanced-filters { margin: 0 -14px; padding: 12px 14px 0; border-top: 1px solid #e2e9f1; background: #fff; }
+.advanced-filters { margin: 0 -14px; padding: 12px 14px 0; border-top: 1px solid light-dark(#e2e9f1, var(--app-border)); background: light-dark(#fff, var(--app-surface)); }
 .primary-actions { margin-left: auto; }
 .toolbar .el-select { width: 280px; }
 .toolbar .el-input { width: 250px; }
 .toolbar .small-select { width: 150px; }
-.filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: #2f78c4; color: #fff; font-size: 11px; }
-.is-filtering { border-color: #89b4df; color: #2168ad; background: #eef6ff; }
+.filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--app-accent); color: var(--app-on-accent); font-size: 11px; }
+.is-filtering { border-color: light-dark(#89b4df, var(--app-border)); color: light-dark(#2168ad, var(--app-link)); background: light-dark(#eef6ff, var(--app-surface)); }
 .amount-range { display: flex; align-items: center; gap: 6px; }
 .amount-range .el-input { width: 105px; }
-.file-summary { color: #6b7a90; margin: 14px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.active-column-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 8px;padding:8px 12px;border-left:3px solid #4b83c2;background:#f2f7fd;color:#536b86;font-size:12px}
+.file-summary { color: var(--app-muted); margin: 14px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.active-column-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 8px;padding:8px 12px;border-left:3px solid light-dark(#4b83c2, var(--app-link));background:light-dark(#f2f7fd, var(--app-surface));color:light-dark(#536b86, var(--app-link));font-size:12px}
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
-.stat { border: 1px solid #e6ebf2; padding: 13px 16px; background: #fff; }
-.stat span { display: block; color: #7b8798; font-size: 13px; margin-bottom: 6px; }
-.stat strong { color: #1f365c; font-size: 20px; }
-.stat.income strong { color: #16845b; }
-.stat.expense strong { color: #d05b52; }
-.filter-header { width:100%; min-width:0; display:flex; align-items:center; gap:5px; color:#34445b; font-weight:600; }
+.stat { border: 1px solid var(--app-border); border-radius: var(--app-radius); padding: 14px 16px; background: var(--app-surface); box-shadow: var(--app-shadow); }
+.stat span { display: block; color: light-dark(#7b8798, var(--app-muted)); font-size: 13px; margin-bottom: 6px; }
+.stat strong { color: var(--app-text); font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat.income strong { color: light-dark(#16845b, var(--app-positive)); }
+.stat.expense strong { color: light-dark(#d05b52, var(--app-negative)); }
+.filter-header { width:100%; min-width:0; display:flex; align-items:center; gap:5px; color:light-dark(#34445b, var(--app-text)); font-weight:600; }
 .filter-sort-trigger { min-width:0; flex:1; display:flex; align-items:center; gap:5px; padding:3px 0; border:0; background:transparent; color:inherit; font:inherit; font-weight:600; text-align:left; cursor:pointer; }
-:deep(svg.sort-icon) { width:13px; height:13px; flex:0 0 13px; color:#a2afbf; }
-.filter-sort-trigger:hover { color:#2468ad; }
-:deep(.filter-icon-wrap) { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: 0 0 22px; padding:0; border: 1px solid #cbd6e5; border-radius: 5px; background: #fff; color:#75869c; cursor:pointer; }
-:deep(svg.filter-icon) { display: block; width: 13px !important; height: 13px !important; min-width: 13px; min-height: 13px; flex: 0 0 13px; color: #91a0b5; transition: color .15s ease, transform .15s ease; }
-.filter-icon-wrap:hover .filter-icon,.filter-icon-wrap.active .filter-icon { color: #1677ff; }
-.filter-icon-wrap:hover,.filter-icon-wrap.active { border-color: #8dbbff; background: #f2f7ff; }
-:deep(.el-table th) { background: #f6f8fb; color: #34445b; }
+:deep(svg.sort-icon) { width:13px; height:13px; flex:0 0 13px; color:light-dark(#a2afbf, var(--app-muted)); }
+.filter-sort-trigger:hover { color:light-dark(#2468ad, var(--app-link)); }
+:deep(.filter-icon-wrap) { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: 0 0 22px; padding:0; border: 1px solid light-dark(#cbd6e5, var(--app-border)); border-radius: 5px; background: light-dark(#fff, var(--app-surface)); color:light-dark(#75869c, var(--app-muted)); cursor:pointer; }
+:deep(svg.filter-icon) { display: block; width: 13px !important; height: 13px !important; min-width: 13px; min-height: 13px; flex: 0 0 13px; color: light-dark(#91a0b5, var(--app-muted)); transition: color .15s ease, transform .15s ease; }
+.filter-icon-wrap:hover .filter-icon,.filter-icon-wrap.active .filter-icon { color: light-dark(#1677ff, var(--app-link)); }
+.filter-icon-wrap:hover,.filter-icon-wrap.active { border-color: light-dark(#8dbbff, var(--app-border)); background: light-dark(#f2f7ff, var(--app-surface)); }
+:deep(.el-table th) { background: light-dark(#f6f8fb, var(--app-surface)); color: light-dark(#34445b, var(--app-text)); }
 :deep(.el-table th .cell) { padding: 3px 8px; height: 32px; line-height: 32px; }
-:deep(.el-popover) { border-radius: 8px; box-shadow: 0 8px 24px rgba(28, 55, 90, .16); }
-.table-footer { color: #7b8798; font-size: 13px; padding: 10px 0 4px; }
-.loading-more { color:#2468ad; font-weight:600; }
-.dialog-actions { display: flex; align-items:center; justify-content:space-between; gap:16px; padding: 12px 0; }.dialog-actions>span{color:#748399;font-size:12px;line-height:1.5}
-.intake-evidence{margin-bottom:16px;border:1px solid #dce6f0;background:#f8fbfe}.intake-evidence-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #e2e9f1}.intake-evidence-head strong,.intake-evidence-head span{display:block}.intake-evidence-head strong{color:#263f5f}.intake-evidence-head span{margin-top:3px;color:#7b899b;font-size:12px}.intake-evidence dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0}.intake-evidence dl>div{display:grid;grid-template-columns:86px minmax(0,1fr);padding:10px 14px;border-right:1px solid #e5ebf2;border-bottom:1px solid #e5ebf2}.intake-evidence dl>div:nth-child(2n){border-right:0}.intake-evidence dl>div:nth-last-child(-n+2){border-bottom:0}.intake-evidence dt{color:#7b899b}.intake-evidence dd{min-width:0;margin:0;color:#2e425e;overflow-wrap:anywhere}.subject-kind-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:14px}.subject-kind-row strong,.subject-kind-row span{display:block}.subject-kind-row strong{color:#263f5f}.subject-kind-row span{margin-top:4px;color:#7b899b;font-size:12px}.intake-label{display:block;margin-bottom:7px;color:#586a81;font-size:13px;font-weight:600}
-.entity-result { margin-top:4px;border-top:1px solid #dce5ef;padding-top:14px; }.entity-result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:12px}.entity-result-head strong,.entity-result-head>div>span{display:block}.entity-result-head strong{color:#233d5d}.entity-result-head>div>span{margin-top:4px;color:#7b899b;font-size:12px}.entity-counts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.entity-counts span{padding:4px 7px;border:1px solid #dce5ef;background:#f7f9fc;color:#5e7189!important}.candidate-lines{display:grid;gap:4px;margin-top:5px;font-size:12px}.entity-tabs{margin-top:12px}.entity-tabs:deep(.el-tabs__content){max-height:360px;overflow:auto;padding-right:4px}.intake-record{padding:12px 0 15px;border-bottom:1px solid #e3eaf2}.intake-record:first-child{padding-top:2px}.record-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}.record-title strong{color:#2b4666;font-size:13px}.record-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.record-grid label>span{display:block;margin-bottom:5px;color:#77869a;font-size:12px}.record-grid .span-2{grid-column:span 2}.record-grid :deep(.el-select),.record-grid :deep(.el-date-editor){width:100%}.clue-record{padding-right:4px}
-.source-cell { height:auto; padding:0; text-align:left; }.source-cell span,.source-cell small,.destination-cell span,.destination-cell small { display:block; }.source-cell small,.destination-cell small { color:#7b8798; margin-top:3px; }.source-detail { background:#f6f9fd; padding:12px 14px; margin-bottom:16px; }.source-detail p { margin:5px 0; line-height:1.5; }
-:deep(.el-table .risk-row-low > td.el-table__cell) { background: #f2f7ff !important; }
-:deep(.el-table .risk-row-medium > td.el-table__cell) { background: #fff8e8 !important; }
-:deep(.el-table .risk-row-high > td.el-table__cell) { background: #fff0f0 !important; }
-:deep(.el-table .risk-row-critical > td.el-table__cell) { background: #ffe5e5 !important; }
-:deep(.el-table .risk-row-low > td.el-table__cell:first-child) { box-shadow: inset 3px 0 0 #7ba7d9; }
-:deep(.el-table .risk-row-medium > td.el-table__cell:first-child) { box-shadow: inset 3px 0 0 #e3a23a; }
+:deep(.el-popover) { border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 24%); }
+.table-footer { color: light-dark(#7b8798, var(--app-muted)); font-size: 13px; padding: 10px 0 4px; }
+.loading-more { color:light-dark(#2468ad, var(--app-link)); font-weight:600; }
+.dialog-actions { display: flex; align-items:center; justify-content:space-between; gap:16px; padding: 12px 0; }.dialog-actions>span{color:light-dark(#748399, var(--app-muted));font-size:12px;line-height:1.5}
+.intake-evidence{margin-bottom:16px;border:1px solid light-dark(#dce6f0, var(--app-border));background:light-dark(#f8fbfe, var(--app-surface))}.intake-evidence-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid light-dark(#e2e9f1, var(--app-border))}.intake-evidence-head strong,.intake-evidence-head span{display:block}.intake-evidence-head strong{color:light-dark(#263f5f, var(--app-link))}.intake-evidence-head span{margin-top:3px;color:light-dark(#7b899b, var(--app-muted));font-size:12px}.intake-evidence dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0}.intake-evidence dl>div{display:grid;grid-template-columns:86px minmax(0,1fr);padding:10px 14px;border-right:1px solid light-dark(#e5ebf2, var(--app-border));border-bottom:1px solid light-dark(#e5ebf2, var(--app-border))}.intake-evidence dl>div:nth-child(2n){border-right:0}.intake-evidence dl>div:nth-last-child(-n+2){border-bottom:0}.intake-evidence dt{color:light-dark(#7b899b, var(--app-muted))}.intake-evidence dd{min-width:0;margin:0;color:light-dark(#2e425e, var(--app-link));overflow-wrap:anywhere}.subject-kind-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:14px}.subject-kind-row strong,.subject-kind-row span{display:block}.subject-kind-row strong{color:light-dark(#263f5f, var(--app-link))}.subject-kind-row span{margin-top:4px;color:light-dark(#7b899b, var(--app-muted));font-size:12px}.intake-label{display:block;margin-bottom:7px;color:light-dark(#586a81, var(--app-muted));font-size:13px;font-weight:600}
+.entity-result { margin-top:4px;border-top:1px solid light-dark(#dce5ef, var(--app-border));padding-top:14px; }.entity-result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:12px}.entity-result-head strong,.entity-result-head>div>span{display:block}.entity-result-head strong{color:light-dark(#233d5d, var(--app-link))}.entity-result-head>div>span{margin-top:4px;color:light-dark(#7b899b, var(--app-muted));font-size:12px}.entity-counts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.entity-counts span{padding:4px 7px;border:1px solid light-dark(#dce5ef, var(--app-border));background:light-dark(#f7f9fc, var(--app-surface));color:light-dark(#5e7189, var(--app-muted))!important}.candidate-lines{display:grid;gap:4px;margin-top:5px;font-size:12px}.entity-tabs{margin-top:12px}.entity-tabs:deep(.el-tabs__content){max-height:360px;overflow:auto;padding-right:4px}.intake-record{padding:12px 0 15px;border-bottom:1px solid light-dark(#e3eaf2, var(--app-border))}.intake-record:first-child{padding-top:2px}.record-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}.record-title strong{color:light-dark(#2b4666, var(--app-link));font-size:13px}.record-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.record-grid label>span{display:block;margin-bottom:5px;color:light-dark(#77869a, var(--app-muted));font-size:12px}.record-grid .span-2{grid-column:span 2}.record-grid :deep(.el-select),.record-grid :deep(.el-date-editor){width:100%}.clue-record{padding-right:4px}
+.source-cell { height:auto; padding:0; text-align:left; }.source-cell span,.source-cell small,.destination-cell span,.destination-cell small { display:block; }.source-cell small,.destination-cell small { color:light-dark(#7b8798, var(--app-muted)); margin-top:3px; }.source-detail { background:light-dark(#f6f9fd, var(--app-surface)); padding:12px 14px; margin-bottom:16px; }.source-detail p { margin:5px 0; line-height:1.5; }
+:deep(.el-table .risk-row-low > td.el-table__cell) { background: light-dark(#f2f7ff, var(--app-surface)) !important; }
+:deep(.el-table .risk-row-medium > td.el-table__cell) { background: light-dark(#fff8e8, var(--app-warning-soft)) !important; }
+:deep(.el-table .risk-row-high > td.el-table__cell) { background: light-dark(#fff0f0, var(--app-danger-soft)) !important; }
+:deep(.el-table .risk-row-critical > td.el-table__cell) { background: light-dark(#ffe5e5, var(--app-danger-soft)) !important; }
+:deep(.el-table .risk-row-low > td.el-table__cell:first-child) { box-shadow: inset 3px 0 0 light-dark(#7ba7d9, var(--app-link)); }
+:deep(.el-table .risk-row-medium > td.el-table__cell:first-child) { box-shadow: inset 3px 0 0 light-dark(#e3a23a, var(--app-warning)); }
 :deep(.el-table .risk-row-high > td.el-table__cell:first-child),
-:deep(.el-table .risk-row-critical > td.el-table__cell:first-child) { box-shadow: inset 3px 0 0 #e05454; }
+:deep(.el-table .risk-row-critical > td.el-table__cell:first-child) { box-shadow: inset 3px 0 0 light-dark(#e05454, var(--app-negative)); }
 h2 { margin: 0 0 10px; }
-:deep(.el-table__row){cursor:pointer}.detail-heading{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #e3eaf3}.detail-heading strong{font-size:17px;color:#243b5a}.detail-income{color:#16845b;font-weight:700}.detail-expense{color:#d05b52;font-weight:700}.basis{margin-left:10px;color:#748198;font-size:13px}h4{margin:22px 0 9px;color:#2a405f}
-.trace-entry{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;padding:13px 14px;border:1px solid #cfe0f2;background:#f5f9fe}.trace-entry strong,.trace-entry span{display:block}.trace-entry span{margin-top:4px;color:#718096;font-size:12px}.trace-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:13px}.trace-toolbar strong,.trace-toolbar span{display:block}.trace-toolbar>div>span{margin-top:4px;color:#718096;font-size:13px}.trace-window{display:flex;align-items:center;gap:10px}.trace-window>span{margin:0;color:#5f7087}.trace-layout{display:grid;grid-template-columns:minmax(0,1fr) 210px minmax(0,1fr);gap:16px;align-items:start;min-height:330px;margin-top:16px}.trace-side{border:1px solid #dce5ef;background:#fafcff;min-height:330px;padding:14px}.trace-section-title{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #e4eaf2}.trace-section-title span{font-weight:700;color:#27405f}.trace-section-title small{color:#7b8798}.trace-path-card{margin-top:10px;padding:11px 12px;border:1px solid #dfe7f1;border-left:3px solid #648dbb;background:#fff}.source-side .trace-path-card{border-left-color:#2b9270}.destination-side .trace-path-card{border-left-color:#4e7fbd}.trace-path-card>div{display:flex;justify-content:space-between;gap:8px}.trace-path-card b{color:#263d5a}.trace-path-card small{color:#7b8798;overflow-wrap:anywhere}.trace-path-card strong{display:block;margin-top:8px;color:#254c78}.trace-path-card p{margin:5px 0 0;color:#7b8798;font-size:12px}.trace-path-card.direct{background:#f5f9fe}.trace-current{align-self:center;text-align:center;padding:24px 14px;border:1px solid #cbd9e8;background:#fff}.trace-current span,.trace-current b,.trace-current small,.trace-current strong{display:block}.trace-current span{font-size:12px;color:#718096}.trace-current b{margin-top:10px;color:#213b5d}.trace-current small{margin-top:5px;color:#7c899a;overflow-wrap:anywhere}.trace-current strong{font-size:20px;margin-top:16px}.trace-current p{margin:11px 0 0;color:#718096;font-size:12px;line-height:1.5}.trace-summary{display:flex;gap:12px;margin-top:14px}.trace-summary>div{flex:1;padding:11px 13px;border:1px solid #dce5ef;background:#f7f9fc}.trace-summary span,.trace-summary small{display:block;color:#718096}.trace-summary strong{display:block;margin:4px 0;color:#234b78;font-size:20px}
-@media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); }.intake-evidence dl,.record-grid{grid-template-columns:1fr}.intake-evidence dl>div{border-right:0}.intake-evidence dl>div:nth-last-child(-n+2){border-bottom:1px solid #e5ebf2}.intake-evidence dl>div:last-child{border-bottom:0}.record-grid .span-2{grid-column:auto}.subject-kind-row,.entity-result-head{align-items:stretch;flex-direction:column}.entity-counts{justify-content:flex-start} }
+:deep(.el-table__row){cursor:pointer}.detail-heading{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid light-dark(#e3eaf3, var(--app-border))}.detail-heading strong{font-size:17px;color:light-dark(#243b5a, var(--app-link))}.detail-income{color:light-dark(#16845b, var(--app-positive));font-weight:700}.detail-expense{color:light-dark(#d05b52, var(--app-negative));font-weight:700}.basis{margin-left:10px;color:light-dark(#748198, var(--app-muted));font-size:13px}h4{margin:22px 0 9px;color:light-dark(#2a405f, var(--app-link))}
+.trace-entry{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;padding:13px 14px;border:1px solid light-dark(#cfe0f2, var(--app-border));background:light-dark(#f5f9fe, var(--app-surface))}.trace-entry strong,.trace-entry span{display:block}.trace-entry span{margin-top:4px;color:light-dark(#718096, var(--app-muted));font-size:12px}.trace-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:13px}.trace-toolbar strong,.trace-toolbar span{display:block}.trace-toolbar>div>span{margin-top:4px;color:light-dark(#718096, var(--app-muted));font-size:13px}.trace-window{display:flex;align-items:center;gap:10px}.trace-window>span{margin:0;color:light-dark(#5f7087, var(--app-muted))}.trace-layout{display:grid;grid-template-columns:minmax(0,1fr) 210px minmax(0,1fr);gap:16px;align-items:start;min-height:330px;margin-top:16px}.trace-side{border:1px solid light-dark(#dce5ef, var(--app-border));background:light-dark(#fafcff, var(--app-surface));min-height:330px;padding:14px}.trace-section-title{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid light-dark(#e4eaf2, var(--app-border))}.trace-section-title span{font-weight:700;color:light-dark(#27405f, var(--app-link))}.trace-section-title small{color:light-dark(#7b8798, var(--app-muted))}.trace-path-card{margin-top:10px;padding:11px 12px;border:1px solid light-dark(#dfe7f1, var(--app-border));border-left:3px solid light-dark(#648dbb, var(--app-link));background:light-dark(#fff, var(--app-surface))}.source-side .trace-path-card{border-left-color:light-dark(#2b9270, var(--app-accent))}.destination-side .trace-path-card{border-left-color:light-dark(#4e7fbd, var(--app-link))}.trace-path-card>div{display:flex;justify-content:space-between;gap:8px}.trace-path-card b{color:light-dark(#263d5a, var(--app-link))}.trace-path-card small{color:light-dark(#7b8798, var(--app-muted));overflow-wrap:anywhere}.trace-path-card strong{display:block;margin-top:8px;color:light-dark(#254c78, var(--app-link))}.trace-path-card p{margin:5px 0 0;color:light-dark(#7b8798, var(--app-muted));font-size:12px}.trace-path-card.direct{background:light-dark(#f5f9fe, var(--app-surface))}.trace-current{align-self:center;text-align:center;padding:24px 14px;border:1px solid light-dark(#cbd9e8, var(--app-border));background:light-dark(#fff, var(--app-surface))}.trace-current span,.trace-current b,.trace-current small,.trace-current strong{display:block}.trace-current span{font-size:12px;color:light-dark(#718096, var(--app-muted))}.trace-current b{margin-top:10px;color:light-dark(#213b5d, var(--app-link))}.trace-current small{margin-top:5px;color:light-dark(#7c899a, var(--app-muted));overflow-wrap:anywhere}.trace-current strong{font-size:20px;margin-top:16px}.trace-current p{margin:11px 0 0;color:light-dark(#718096, var(--app-muted));font-size:12px;line-height:1.5}.trace-summary{display:flex;gap:12px;margin-top:14px}.trace-summary>div{flex:1;padding:11px 13px;border:1px solid light-dark(#dce5ef, var(--app-border));background:light-dark(#f7f9fc, var(--app-surface))}.trace-summary span,.trace-summary small{display:block;color:light-dark(#718096, var(--app-muted))}.trace-summary strong{display:block;margin:4px 0;color:light-dark(#234b78, var(--app-link));font-size:20px}
+@media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); }.intake-evidence dl,.record-grid{grid-template-columns:1fr}.intake-evidence dl>div{border-right:0}.intake-evidence dl>div:nth-last-child(-n+2){border-bottom:1px solid light-dark(#e5ebf2, var(--app-border))}.intake-evidence dl>div:last-child{border-bottom:0}.record-grid .span-2{grid-column:auto}.subject-kind-row,.entity-result-head{align-items:stretch;flex-direction:column}.entity-counts{justify-content:flex-start} }
+.transaction-view-switch { margin-bottom: 10px; }
+.transaction-list ul { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.transaction-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 10px; width: 100%; padding: 12px; border: 1px solid light-dark(#dce5e1, var(--app-border)); border-radius: 4px; background: light-dark(#fff, var(--app-surface)); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.transaction-card strong { grid-column: 1; }
+.transaction-date, .transaction-description, .transaction-status { grid-column: 1 / -1; color: light-dark(#586b63, var(--app-muted)); font-size: 13px; }
+.transaction-income, .transaction-expense { grid-column: 2; grid-row: 1; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.transaction-income { color: light-dark(#16724f, var(--app-positive)); }
+.transaction-expense { color: light-dark(#a9443e, var(--app-negative)); }
+.transaction-income + .transaction-expense { grid-row: 2; }
+.transaction-more { width: 100%; min-height: 44px; margin-top: 10px; }
+@media (max-width: 800px) {
+  .primary-filters, .advanced-filters { display: block; }
+  .toolbar :deep(.el-form-item) { width: 100%; }
+  .toolbar :deep(.el-form-item__label) { justify-content: flex-start; width: 74px !important; }
+  .toolbar .el-select, .toolbar .el-input { width: 100%; min-width: 0; }
+  .primary-actions { margin-left: 0; }
+  .primary-actions :deep(.el-form-item__content) { margin-left: 0 !important; gap: 8px; }
+  .primary-actions .el-button { min-height: 40px; margin-left: 0; }
+  .amount-range { min-width: 0; }
+  .file-summary { white-space: normal; overflow-wrap: anywhere; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 12px 10px; min-width: 0; }
+  .stat strong { font-size: 16px; overflow-wrap: anywhere; }
+  .active-column-filter-bar, .trace-entry, .trace-toolbar, .trace-summary { flex-wrap: wrap; }
+  .trace-layout { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

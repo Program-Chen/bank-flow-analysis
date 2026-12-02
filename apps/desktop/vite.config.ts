@@ -13,7 +13,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-vue': ['vue', 'vue-router', 'pinia'],
-          'vendor-element': ['element-plus', '@element-plus/icons-vue'],
+          'vendor-element': ['element-plus'],
           'vendor-http': ['axios'],
         },
       },

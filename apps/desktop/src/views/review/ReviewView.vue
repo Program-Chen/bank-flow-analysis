@@ -1,14 +1,14 @@
 <template>
-  <div class="section">
+  <div class="section review-page">
     <div v-if="!embedded" class="header">
       <div>
         <h2>人工复核</h2>
         <p class="muted">系统把握不足的字段、余额异常和解析错误会进入这里。复核通过后才进入正式分析。</p>
       </div>
-      <el-button :disabled="!currentProjectId" @click="loadTasks">刷新</el-button>
+      <el-button :icon="RefreshCw" :disabled="!currentProjectId" @click="loadTasks">刷新</el-button>
     </div>
 
-    <el-form label-width="96px" class="toolbar">
+    <el-form label-width="96px" class="toolbar review-toolbar">
       <el-form-item v-if="!embedded" label="项目">
         <el-select v-model="localProjectId" placeholder="请选择项目" filterable @change="loadTasks">
           <el-option
@@ -33,7 +33,7 @@
       </div>
     </div>
 
-    <el-table ref="taskTableRef" :data="tasks" stripe v-loading="loading" row-key="id" @row-click="openEvidence" @selection-change="selectedTasks = $event">
+    <el-table ref="taskTableRef" :data="tasks" :max-height="compact ? 520 : 580" empty-text="当前状态暂无复核事项" stripe v-loading="loading" row-key="id" @row-click="openEvidence" @selection-change="selectedTasks = $event">
       <el-table-column type="selection" width="48" />
       <el-table-column prop="issue_title" label="需要核对的问题" min-width="220">
         <template #default="{ row }"><div class="issue-title">{{ row.issue_title || '需要人工核对' }}</div><div class="issue-code">{{ issueCategory(row.issue_type) }}</div></template>
@@ -175,12 +175,18 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import axios from 'axios'
+import { RefreshCw } from '@lucide/vue'
+import { useCompactViewport } from '../../utils/useCompactViewport'
 import { correctReviewTask, fetchProjects, fetchReviewTasks, updateReviewTask } from '../../api/projects'
 import type { Project, ReviewTask, TransactionPreview } from '../../types/project'
 import TransactionEvidenceDrawer from '../../components/TransactionEvidenceDrawer.vue'
 import { runBatch } from '../../utils/batch'
 
-const props=withDefaults(defineProps<{embedded?:boolean;projectId?:string}>(),{embedded:false,projectId:''})
+const props = withDefaults(defineProps<{ embedded?: boolean; projectId?: string; active?: boolean }>(), {
+  embedded: false,
+  projectId: '',
+  active: true,
+})
 const projects = ref<Project[]>([])
 const tasks = ref<ReviewTask[]>([])
 const localProjectId = ref('')
@@ -198,6 +204,8 @@ const pageSize = ref(50)
 const totalTasks = ref(0)
 const editForm = ref<Partial<TransactionPreview>>({})
 const evidenceVisible=ref(false);const evidenceTransaction=ref<TransactionPreview|null>(null)
+const compact = useCompactViewport()
+
 function openEvidence(task:ReviewTask){if(task.transaction){evidenceTransaction.value=task.transaction;evidenceVisible.value=true}}
 const statusOptions = [
   { label: '待复核', value: 'pending' },
@@ -341,11 +349,23 @@ function showError(error: unknown, fallback: string) {
   }
 }
 
-onMounted(loadProjects)
-watch(()=>props.projectId,()=>{currentPage.value=1;loadTasks()})
+onMounted(() => {
+  if (props.embedded) {
+    if (props.active) void loadTasks()
+    return
+  }
+  void loadProjects()
+})
+watch([() => props.projectId, () => props.active], ([projectId, active], [previousProjectId]) => {
+  if (projectId !== previousProjectId) currentPage.value = 1
+  if (active) void loadTasks()
+})
 </script>
 
 <style scoped>
+.review-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.review-toolbar :deep(.el-form-item) { margin-bottom: 0; }
+.review-page :deep(.el-table .el-table__row) { cursor: pointer; }
 .header {
   display: flex;
   justify-content: space-between;
@@ -357,14 +377,14 @@ watch(()=>props.projectId,()=>{currentPage.value=1;loadTasks()})
   max-width: 760px;
   margin-bottom: 20px;
 }
-.batch-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:-6px 0 12px;padding:10px 12px;border:1px solid #bfd5ec;background:#f3f8fe}.batch-toolbar>div:first-child{display:grid;gap:3px}.batch-toolbar strong{color:#2e5f91;font-size:13px}.batch-toolbar span{color:#748399;font-size:12px}.batch-toolbar>div:last-child{display:flex;align-items:center;gap:8px}
+.batch-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:-6px 0 12px;padding:10px 12px;border:1px solid light-dark(#bfd5ec, var(--app-border));background:light-dark(#f3f8fe, var(--app-surface))}.batch-toolbar>div:first-child{display:grid;gap:3px}.batch-toolbar strong{color:light-dark(#2e5f91, var(--app-link));font-size:13px}.batch-toolbar span{color:light-dark(#748399, var(--app-muted));font-size:12px}.batch-toolbar>div:last-child{display:flex;align-items:center;gap:8px}
 
 .tx-line {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
-.issue-title{color:#263e5c;font-weight:650;line-height:1.55}.issue-code{margin-top:4px;color:#7b899b;font-size:12px}.issue-summary{color:#3d5068;line-height:1.7}.review-suggestion{margin-top:7px;padding:7px 9px;border-left:3px solid #79a6d4;background:#f4f8fc;color:#5e7086;font-size:12px;line-height:1.6}.review-suggestion strong{color:#315f8e}.technical-link{margin-top:4px;padding:0;color:#74859a}.technical-detail{color:#53657b;line-height:1.7;white-space:normal;overflow-wrap:anywhere}
+.issue-title{color:light-dark(#263e5c, var(--app-link));font-weight:650;line-height:1.55}.issue-code{margin-top:4px;color:light-dark(#7b899b, var(--app-muted));font-size:12px}.issue-summary{color:light-dark(#3d5068, var(--app-muted));line-height:1.7}.review-suggestion{margin-top:7px;padding:7px 9px;border-left:3px solid light-dark(#79a6d4, var(--app-link));background:light-dark(#f4f8fc, var(--app-surface));color:light-dark(#5e7086, var(--app-muted));font-size:12px;line-height:1.6}.review-suggestion strong{color:light-dark(#315f8e, var(--app-link))}.technical-link{margin-top:4px;padding:0;color:light-dark(#74859a, var(--app-muted))}.technical-detail{color:light-dark(#53657b, var(--app-muted));line-height:1.7;white-space:normal;overflow-wrap:anywhere}
 :deep(.el-table td.el-table__cell){vertical-align:top}.muted{line-height:1.55}
 
 .pagination-wrap {

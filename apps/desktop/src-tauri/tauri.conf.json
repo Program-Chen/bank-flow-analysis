@@ -19,6 +19,7 @@
         "minWidth": 1120,
         "minHeight": 720,
         "center": true,
+        "backgroundColor": "#18181b",
         "visible": false
       },
       {
@@ -30,6 +31,7 @@
         "center": true,
         "resizable": false,
         "decorations": false,
+        "backgroundColor": "#18181b",
         "alwaysOnTop": true
       }
     ],

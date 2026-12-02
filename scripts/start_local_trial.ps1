@@ -9,6 +9,8 @@ $backendEntry = Join-Path $backendDir 'run_local.py'
 $frontendEntry = Join-Path $frontendDir 'node_modules\vite\bin\vite.js'
 $pythonExe = Join-Path $backendDir '.venv\Scripts\python.exe'
 $nodeExe = (Get-Command node.exe).Source
+$frontendPort = 4173
+$frontendUrl = "http://127.0.0.1:$frontendPort/"
 $env:BANK_FLOW_ROOT_DIR = $trialDir
 $env:BANK_FLOW_HOST = '127.0.0.1'
 $env:BANK_FLOW_PORT = '8710'
@@ -51,7 +53,7 @@ if (-not (Test-Path (Join-Path $trialDir 'data\app.sqlite')) -or
 
 Start-LocalService 'backend' 8710 $backendEntry $pythonExe "`"$backendEntry`"" `
     $backendDir 'http://127.0.0.1:8710/api/health'
-Start-LocalService 'frontend' 5173 $frontendEntry $nodeExe "`"$frontendEntry`" preview --host 127.0.0.1 --port 5173 --strictPort" `
-    $frontendDir 'http://127.0.0.1:5173/'
+Start-LocalService 'frontend' $frontendPort $frontendEntry $nodeExe "`"$frontendEntry`" preview --host 127.0.0.1 --port $frontendPort --strictPort" `
+    $frontendDir $frontendUrl
 
-if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:5173/' }
+if (-not $NoBrowser) { Start-Process $frontendUrl }

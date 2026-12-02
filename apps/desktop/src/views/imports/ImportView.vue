@@ -8,13 +8,18 @@
         <el-select v-model="projectId" placeholder="选择项目" filterable class="project-select" @change="loadFiles">
           <el-option v-for="project in projects" :key="project.id" :label="`${project.project_name}（${project.project_code}）`" :value="project.id" />
         </el-select>
-        <el-button :disabled="!projectId" @click="requestListVisible=true">调取清单</el-button>
-        <el-button type="primary" :loading="batchParsing" :disabled="!projectId || !pendingCount" @click="startPendingParse">
-          <el-icon><MagicStick /></el-icon>自动识别待处理文件（{{ pendingCount }}）
+        <el-button :icon="ClipboardList" :disabled="!projectId" @click="requestListVisible=true">调取清单</el-button>
+        <el-button type="primary" :icon="MagicStick" :loading="batchParsing" :disabled="!projectId || !pendingCount" @click="startPendingParse">
+          自动识别待处理文件（{{ pendingCount }}）
         </el-button>
       </div>
     </header>
 
+    <el-alert v-if="uploadErrors.length" type="error" title="材料登记失败明细" show-icon class="task-alert" @close="uploadErrors = []">
+      <ul>
+        <li v-for="(item, index) in uploadErrors" :key="index">{{ item.filename }}：{{ item.error }}</li>
+      </ul>
+    </el-alert>
     <el-alert
       v-if="batchTask"
       :type="batchTask.status === 'failed' ? 'error' : batchTask.status === 'completed' ? 'success' : 'info'"
@@ -54,8 +59,8 @@
               <span>份待导入材料</span>
               <span class="security-note">SHA-256 校验 · 原件只读留存</span>
             </div>
-            <el-button type="primary" size="large" :loading="uploading" :disabled="!selectedFiles.length || !projectId" @click="upload">
-              <el-icon><UploadFilled /></el-icon>导入并自动识别
+            <el-button type="primary" size="large" :icon="UploadFilled" :loading="uploading" :disabled="!selectedFiles.length || !projectId" @click="upload">
+              导入并自动识别
             </el-button>
           </div>
         </section>
@@ -83,24 +88,32 @@
                 <el-button type="danger" plain :loading="batchDeleting" @click="batchDeleteSelected">删除所选</el-button>
                 <el-button text @click="clearRecordSelection">取消选择</el-button>
               </template>
-              <el-button :loading="loadingFiles" circle title="刷新记录" @click="loadFiles"><el-icon><Refresh /></el-icon></el-button>
+              <el-button :loading="loadingFiles" circle aria-label="刷新记录" title="刷新记录" @click="loadFiles"><el-icon><Refresh /></el-icon></el-button>
             </div>
           </div>
           <el-alert v-if="selectedRecordRows.length > selectedParsableRows.length" :title="`所选文件中有 ${selectedRecordRows.length - selectedParsableRows.length} 份正在处理或格式暂不支持，批量识别时会自动跳过。`" type="info" :closable="false" class="batch-hint"/>
-          <el-table ref="recordTableRef" :data="filteredFiles" row-key="id" stripe highlight-current-row height="calc(100vh - 310px)" v-loading="loadingFiles" @row-click="selectFile" @selection-change="handleRecordSelection">
+          <el-table ref="recordTableRef" :data="filteredFiles" row-key="id" stripe highlight-current-row :max-height="compact ? undefined : 'max(240px, calc(100dvh - 310px))'" v-loading="loadingFiles" @row-click="selectFile" @selection-change="handleRecordSelection">
             <el-table-column type="selection" width="48" :selectable="isRecordSelectable" />
-            <el-table-column prop="original_filename" label="文件名" min-width="300" sortable show-overflow-tooltip />
-            <el-table-column prop="document_type" label="材料类别" width="145" sortable>
+            <el-table-column v-if="compact" key="compact-file" prop="original_filename" label="材料" min-width="130" sortable>
+              <template #default="{ row }">
+                <button type="button" class="record-file" @click.stop="openDetails(row)">
+                  <strong>{{ row.original_filename }}</strong>
+                  <span>{{ statusLabel(row.import_status) }} · {{ row.transaction_count }} 笔有效交易</span>
+                </button>
+              </template>
+            </el-table-column>
+            <el-table-column v-else key="wide-file" prop="original_filename" label="文件名" min-width="300" sortable show-overflow-tooltip />
+            <el-table-column v-if="!compact" prop="document_type" label="材料类别" width="145" sortable>
               <template #default="{ row }"><span>{{ documentLabel(row.document_type) }}</span></template>
             </el-table-column>
-            <el-table-column prop="import_status" label="处理状态" width="145" sortable>
+            <el-table-column v-if="!compact" prop="import_status" label="处理状态" width="145" sortable>
               <template #default="{ row }"><el-tag :type="statusType(row.import_status)" effect="light">{{ statusLabel(row.import_status) }}</el-tag></template>
             </el-table-column>
-            <el-table-column prop="transaction_count" label="有效交易" width="130" align="right" sortable />
-            <el-table-column prop="file_size" label="文件大小" width="130" align="right" sortable><template #default="{ row }">{{ formatFileSize(row.file_size) }}</template></el-table-column>
-            <el-table-column prop="created_at" label="导入时间" width="175" sortable><template #default="{ row }">{{ formatLocalDateTime(row.created_at) }}</template></el-table-column>
-            <el-table-column label="问题说明" min-width="300" show-overflow-tooltip><template #default="{ row }"><span :class="{ 'error-text': row.parse_error }">{{ parseProblemText(row) }}</span></template></el-table-column>
-            <el-table-column label="操作" width="300" fixed="right" align="center">
+            <el-table-column v-if="!compact" prop="transaction_count" label="有效交易" width="130" align="right" sortable />
+            <el-table-column v-if="!compact" prop="file_size" label="文件大小" width="130" align="right" sortable><template #default="{ row }">{{ formatFileSize(row.file_size) }}</template></el-table-column>
+            <el-table-column v-if="!compact" prop="created_at" label="导入时间" width="175" sortable><template #default="{ row }">{{ formatLocalDateTime(row.created_at) }}</template></el-table-column>
+            <el-table-column v-if="!compact" label="问题说明" min-width="300" show-overflow-tooltip><template #default="{ row }"><span :class="{ 'error-text': row.parse_error }">{{ parseProblemText(row) }}</span></template></el-table-column>
+            <el-table-column v-if="!compact" label="操作" width="300" fixed="right" align="center">
               <template #default="{ row }">
                 <el-button type="primary" link @click.stop="openDetails(row)">查看</el-button>
                 <el-button v-if="canParseFile(row)" type="primary" link :loading="parsingId === row.id" @click.stop="parseDirectly(row)">{{ row.import_status === 'parse_failed' ? '重试解析' : '重新解析' }}</el-button>
@@ -126,9 +139,11 @@
                 <span>SHA-256 {{ selectedFile.file_sha256.slice(0, 16) }}...</span>
               </div>
             </div>
-            <div>
-              <el-button v-if="selectedFile.document_type === 'transaction_statement'" type="primary" :loading="parsingId === selectedFile.id" @click="parseDirectly(selectedFile)">重新自动解析</el-button>
-              <el-button v-if="selectedFile.document_type === 'transaction_statement'" @click="openCalibration(selectedFile)">人工校准字段</el-button>
+            <div class="record-actions">
+              <el-button v-if="compact ? canParseFile(selectedFile) : selectedFile.document_type === 'transaction_statement'" type="primary" :loading="parsingId === selectedFile.id" @click="parseDirectly(selectedFile)">重新自动解析</el-button>
+              <el-button v-if="compact ? canCalibrateFile(selectedFile) : selectedFile.document_type === 'transaction_statement'" @click="openCalibration(selectedFile)">人工校准字段</el-button>
+              <el-button v-if="compact" @click="showTemplateMatch(selectedFile)">匹配模板</el-button>
+              <el-button v-if="compact" type="danger" plain :loading="deletingFileId === selectedFile.id" @click="confirmDeleteFile(selectedFile)">删除文件</el-button>
             </div>
           </div>
           <el-alert v-if="selectedFile.parse_error" :title="parseProblemText(selectedFile)" type="error" show-icon :closable="false" class="detail-error" />
@@ -168,7 +183,7 @@
       </el-tab-pane>
       <el-tab-pane name="review">
         <template #label><span class="tab-label"><el-icon><CircleCheck /></el-icon>人工复核 <b>{{ reviewTaskCount }}</b></span></template>
-        <ReviewView embedded :project-id="projectId" />
+        <ReviewView embedded :active="activeTab === 'review'" :project-id="projectId" />
       </el-tab-pane>
     </el-tabs>
 
@@ -191,11 +206,12 @@
 
 <script setup lang="ts">
 import { pageTitle } from '../../utils/navigation'
+import { useCompactViewport } from '../../utils/useCompactViewport'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { UploadFile, UploadInstance } from 'element-plus'
-import { CircleCheck, Files, MagicStick, Refresh, UploadFilled, View } from '@element-plus/icons-vue'
+import { CircleCheck, ClipboardList, Files, RefreshCw as Refresh, ScanText as MagicStick, Upload as UploadFilled, Eye as View } from '@lucide/vue'
 import axios from 'axios'
 import {
   clearProjectDetailCache, deleteProjectFile, deleteProjectFilesBatch, fetchAnalysisState, fetchBackgroundTasks, fetchFileOwnerships, fetchProjectFiles, fetchProjects, refreshProjectAnalysis,
@@ -216,6 +232,8 @@ const route=useRoute()
 const projects = ref<Project[]>([])
 const files = ref<SourceFile[]>([])
 const selectedFiles = ref<File[]>([])
+const compact = useCompactViewport()
+const uploadErrors = ref<Array<{ filename: string; error: string }>>([])
 const selectedFileId = ref('')
 const transactions = ref<TransactionPreview[]>([])
 const ownerships = ref<any[]>([])
@@ -283,17 +301,25 @@ function handleRemove(uploadFile: UploadFile) { selectedFiles.value = selectedFi
 
 async function upload() {
   uploading.value = true
+  uploadErrors.value = []
   try {
     const result = await uploadProjectFiles(projectId.value, selectedFiles.value)
+    uploadErrors.value = result.errors
     const newIds = result.files.filter((item) => !item.duplicate).map((item) => item.id)
     const archiveText = result.archive_count ? `，已解开 ${result.archive_count} 个压缩包` : ''
     const skippedText = result.skipped_count ? `，跳过 ${result.skipped_count} 份非支持文件` : ''
-    ElMessage.success(`已登记 ${result.success_count} 份${archiveText}，重复 ${result.duplicate_count} 份${skippedText}；正在后台自动识别`)
+    const registeredCount = newIds.length
+    const summary = `新登记 ${registeredCount} 份${archiveText}，重复 ${result.duplicate_count} 份${skippedText}`
+    if (!result.success_count) {
+      ElMessage.warning(summary)
+      return
+    }
     selectedFiles.value = []
     uploadRef.value?.clearFiles()
     activeTab.value = 'records'
     await loadFiles(false)
     if (newIds.length) await beginBatchParse(newIds)
+    ElMessage.success(newIds.length ? `${summary}；已提交后台识别` : summary)
   } catch (error) { showError(error, '导入失败') }
   finally { uploading.value = false }
 }
@@ -333,12 +359,13 @@ async function pollTask(taskId: string) {
     const tasks = await fetchBackgroundTasks(projectId.value)
     const task = tasks.find((item) => item.id === taskId)
     if (task) batchTask.value = task
+    if (task && task.status !== 'running') clearProjectDetailCache(projectId.value)
     await refreshFilesOnly()
     if (task?.status === 'running') taskTimer = window.setTimeout(() => pollTask(taskId), 1500)
     else {
       batchParsing.value = false
       const detail = parseDetail(task?.detail_json)
-      if (task?.status === 'completed') {clearProjectDetailCache(projectId.value);const synced=Number(detail.flow_request_updated||0);const dedupe=Number(detail.cross_file_duplicate_count||0);ElMessage.success(`识别完成：入库 ${Number(detail.parsed_files || 0) + Number(detail.review_files || 0)} 份，共识别 ${detail.transaction_count || 0} 笔交易${dedupe?`，其中 ${dedupe} 笔跨文件重复记录未重复统计`:''}${synced?`，${synced} 个待调取账户已自动标记为已调取并导入项目`:''}，分析结果已同步更新`)}
+      if (task?.status === 'completed') {const synced=Number(detail.flow_request_updated||0);const dedupe=Number(detail.cross_file_duplicate_count||0);ElMessage.success(`识别完成：入库 ${Number(detail.parsed_files || 0) + Number(detail.review_files || 0)} 份，共识别 ${detail.transaction_count || 0} 笔交易${dedupe?`，其中 ${dedupe} 笔跨文件重复记录未重复统计`:''}${synced?`，${synced} 个待调取账户已自动标记为已调取并导入项目`:''}，分析结果已同步更新`)}
     }
   } catch { taskTimer = window.setTimeout(() => pollTask(taskId), 2500) }
 }
@@ -507,74 +534,78 @@ onBeforeUnmount(() => {window.clearTimeout(taskTimer);window.clearTimeout(analys
 </script>
 
 <style scoped>
-.import-page { min-height: 100%; color: #24364d; }
-.page-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 2px 0 16px; border-bottom: 1px solid #d8e2ee; }
-h2, h3 { margin: 0; color: #17243a; }
-.page-header h2 { font-size: 22px; font-weight: 650; }
+.import-page { min-height: 100%; }
+.page-header { align-items: center; padding: 0 0 16px; }
+h3 { margin: 0; color: var(--app-text); }
 .page-header p { margin: 5px 0 0; }
 .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .project-select { width: 300px; }
-.muted { color: #75839a; }
 .task-alert { margin-top: 12px; }
 .analysis-state-alert{display:flex;align-items:center;gap:10px;margin-top:12px}.analysis-state-alert .el-alert{flex:1}.analysis-state-alert .el-button{flex:0 0 auto}
 .task-progress { width: 320px; margin-top: 8px; }
 .workspace-tabs { margin-top: 8px; }
 .workspace-tabs :deep(.el-tabs__header) { margin: 0; }
-.workspace-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: #d8e2ee; }
-.workspace-tabs :deep(.el-tabs__item) { height: 48px; padding: 0 22px; color: #607089; }
-.workspace-tabs :deep(.el-tabs__item.is-active) { color: #2168ad; font-weight: 600; }
+.workspace-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: var(--app-border); }
+.workspace-tabs :deep(.el-tabs__item) { height: 43px; padding: 0 18px; }
+.workspace-tabs :deep(.el-tabs__item.is-active) { font-weight: 650; }
 .workspace-tabs :deep(.el-tabs__content) { overflow: visible; }
 .tab-label { display: inline-flex; align-items: center; gap: 6px; }
-.tab-label b { min-width: 24px; padding: 1px 7px; border-radius: 10px; background: #eaf2fc; color: #2563a9; font-size: 12px; text-align: center; }
-.upload-workspace { max-width: 1040px; margin: 0 auto; padding: 34px 24px 24px; }
+.tab-label b { min-width: 24px; padding: 1px 7px; border-radius: 10px; background: var(--app-accent-soft); color: var(--app-accent); font-size: 12px; text-align: center; }
+.upload-workspace { max-width: 1040px; margin: 16px auto 0; padding: 24px; border: 1px solid var(--app-border); border-radius: var(--app-radius); background: var(--app-surface); box-shadow: var(--app-shadow); }
 .upload-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
 .upload-heading h3 { font-size: 20px; font-weight: 650; }
-.upload-heading p { margin: 7px 0 0; color: #718096; }
+.upload-heading p { margin: 7px 0 0; color: var(--app-muted); font-size: 13px; }
 .format-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.format-list span { padding: 4px 8px; border: 1px solid #cfdaE8; border-radius: 3px; background: #fff; color: #526882; font-size: 11px; line-height: 1.4; }
+.format-list span { padding: 4px 8px; border: 1px solid var(--app-border); border-radius: 5px; background: var(--app-surface); color: var(--app-muted); font-size: 11px; line-height: 1.4; }
 .upload-zone { min-width: 0; }
 .upload-zone :deep(.el-upload) { display: block; }
-.upload-zone :deep(.el-upload-dragger) { width: 100%; min-height: 270px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed #8eadd0; background: #f7faff; border-radius: 5px; transition: border-color .18s ease, background .18s ease; }
-.upload-zone :deep(.el-upload-dragger:hover) { border-color: #2f78c4; background: #f1f7fe; }
+.upload-zone :deep(.el-upload-dragger) { width: 100%; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed var(--el-border-color-hover); background: var(--app-canvas); border-radius: 8px; transition: border-color .18s ease, background .18s ease; }
+.upload-zone :deep(.el-upload-dragger:hover) { border-color: var(--app-accent); background: var(--app-accent-soft); }
 .upload-zone :deep(.el-upload-list) { margin: 10px 0 0; padding: 0 4px; max-height: 154px; overflow: auto; }
 .upload-zone :deep(.el-upload-list__item) { height: 32px; margin-top: 2px; border-radius: 2px; }
-.upload-icon { font-size: 38px; color: #2f78c4; margin-bottom: 12px; }
-.upload-title { color: #203a59; font-size: 17px; font-weight: 600; }
-.upload-subtitle { margin-top: 7px; color: #7a899d; font-size: 13px; }
+.upload-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--app-accent-soft); font-size: 24px; color: var(--app-accent); margin-bottom: 12px; }
+.upload-title { color: var(--app-text); font-size: 17px; font-weight: 600; }
+.upload-subtitle { margin-top: 7px; color: var(--app-muted); font-size: 13px; }
 .upload-actions { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-top: 16px; }
-.selection-status { display: flex; align-items: baseline; gap: 6px; color: #607089; font-size: 13px; }
-.selection-count { color: #1f67ad; font-size: 21px; font-weight: 650; }
-.security-note { margin-left: 12px; padding-left: 16px; border-left: 1px solid #d7e0eb; color: #8491a3; }
+.selection-status { display: flex; align-items: baseline; gap: 6px; color: light-dark(#607089, var(--app-muted)); font-size: 13px; }
+.selection-count { color: var(--app-accent); font-size: 21px; font-weight: 650; }
+.security-note { margin-left: 12px; padding-left: 16px; border-left: 1px solid light-dark(#d7e0eb, var(--app-border)); color: light-dark(#8491a3, var(--app-muted)); }
 .records-workspace { padding-top: 14px; }
 .record-toolbar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; }
 .record-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.batch-selection { color: #315f8e; font-size: 13px; font-weight: 600; }
+.batch-selection { color: light-dark(#315f8e, var(--app-link)); font-size: 13px; font-weight: 600; }
 .batch-hint { margin: -2px 0 10px; }
 .record-toolbar :deep(.el-radio-button__inner) { min-width: 92px; box-shadow: none; }
+.record-toolbar :deep(.el-radio-button.is-active .el-radio-button__inner) { color: var(--app-on-accent); }
 .record-toolbar :deep(.el-radio-button:first-child .el-radio-button__inner) { border-radius: 4px 0 0 4px; }
 .record-toolbar :deep(.el-radio-button:last-child .el-radio-button__inner) { border-radius: 0 4px 4px 0; }
-.records-workspace :deep(.el-table) { border-top: 1px solid #dbe4ef; }
-.records-workspace :deep(.el-table th.el-table__cell) { height: 46px; background: #f5f8fc; color: #455b75; font-weight: 600; }
-.records-workspace :deep(.el-table td.el-table__cell) { height: 50px; }
-.more-action { margin-left: 8px; color: #63758d; }
+.records-workspace :deep(.el-table td.el-table__cell) { height: 44px; }
+.more-action { margin-left: 8px; color: light-dark(#63758d, var(--app-muted)); }
 .more-action .el-icon { margin-left: 3px; }
-.error-text { color: #c2413b; }
+.error-text { color: light-dark(#c2413b, var(--app-negative)); }
 .detail-workspace { padding-top: 14px; }
 .detail-header { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 0 0 14px; }
 .file-identity { min-width: 0; }
 .file-identity h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.detail-meta { display: flex; align-items: center; gap: 14px; margin-top: 9px; color: #6d7b90; font-size: 13px; }
+.detail-meta { display: flex; align-items: center; gap: 14px; margin-top: 9px; color: light-dark(#6d7b90, var(--app-muted)); font-size: 13px; }
 .detail-error { margin-bottom: 8px; }
 .detail-tabs :deep(.el-tabs__header) { margin-bottom: 10px; }
-.ownership-batch-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 0 10px}.ownership-batch-bar span{margin-right:auto;color:#315f8e;font-size:13px;font-weight:600}
+.ownership-batch-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 0 10px}.ownership-batch-bar span{margin-right:auto;color:light-dark(#315f8e, var(--app-link));font-size:13px;font-weight:600}
 @media (max-width: 900px) {
   .page-header, .header-actions { align-items: stretch; flex-direction: column; }
   .project-select { width: 100%; }
-  .upload-workspace { padding: 24px 0; }
+  .upload-workspace { padding: 14px; }
   .upload-heading, .upload-actions { align-items: stretch; flex-direction: column; }
   .format-list { justify-content: flex-start; }
   .security-note { display: none; }
   .record-toolbar { align-items: flex-start; gap: 10px; flex-direction: column; }
 }
-@media(max-width:760px){.task-progress{width:100%}.record-actions,.detail-meta,.ownership-batch-bar{flex-wrap:wrap}.detail-header,.analysis-state-alert{align-items:stretch;flex-direction:column}.upload-title,.upload-subtitle{text-align:center}.header-actions{justify-content:flex-start}.project-select{min-width:0}.record-toolbar :deep(.el-radio-group){display:flex;flex-wrap:wrap;gap:4px}.record-toolbar :deep(.el-radio-button__inner){border:1px solid #d9e1dd;border-radius:4px!important}.page-header h2{font-size:20px}}
+@media(max-width:760px){.task-progress{width:100%}.record-actions,.detail-meta,.ownership-batch-bar{flex-wrap:wrap}.detail-header,.analysis-state-alert{align-items:stretch;flex-direction:column}.upload-title,.upload-subtitle{text-align:center}.header-actions{justify-content:flex-start}.project-select{min-width:0}.record-toolbar :deep(.el-radio-group){display:flex;flex-wrap:wrap;gap:4px}.record-toolbar :deep(.el-radio-button__inner){border:1px solid light-dark(#d9e1dd, var(--app-border));border-radius:4px!important}.page-header h2{font-size:20px}}
+.record-file { display: grid; gap: 4px; min-height: 44px; width: 100%; padding: 5px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.record-file span { color: light-dark(#566760, var(--app-muted)); font-size: 12px; }
+@media (max-width: 800px) {
+  .detail-header .record-actions { justify-content: flex-start; }
+  .file-identity { min-width: 0; overflow-wrap: anywhere; }
+  .file-identity h3 { white-space: normal; }
+}
 </style>

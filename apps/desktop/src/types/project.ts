@@ -53,6 +53,23 @@ export interface ParseFileResult {
   }
 }
 
+export interface CardBinDetails {
+  bank_name: string | null
+  bank_short_code: string | null
+  card_type: string | null
+  card_type_name: string | null
+  card_bin: string | null
+  card_number_length: number | null
+}
+
+export interface BankRecognition extends CardBinDetails {
+  status: 'recognized' | 'ambiguous' | 'unrecognized'
+  display_name: string | null
+  confidence: number
+  basis: string
+  candidates: Array<Partial<CardBinDetails> & { branch_name?: string | null }>
+}
+
 export interface TransactionEvidenceLocation {
   source_file_id: string
   source_page?: number
@@ -65,6 +82,8 @@ export interface TransactionEvidenceLocation {
 }
 
 export interface TransactionEvidenceResult {
+  bank_recognition?: BankRecognition
+  counterparty_bank_recognition?: BankRecognition
   transaction_id: string
   analysis_record_count: number
   source_evidence_count: number

@@ -7,16 +7,19 @@
       </div>
       <div class="header-actions">
         <el-select v-model="savedFilterId" clearable placeholder="常用筛选" @change="applySavedFilter"><el-option v-for="item in savedFilters" :key="item.id" :label="item.filter_name" :value="item.id" /></el-select>
-        <el-tooltip content="删除当前筛选"><el-button :icon="Delete" circle :disabled="!savedFilterId" @click="removeSavedFilter" /></el-tooltip>
-        <el-tooltip content="保存当前筛选"><el-button :icon="CollectionTag" circle @click="saveCurrentFilter" /></el-tooltip>
-        <el-tooltip content="保存分析快照"><el-button :icon="Camera" circle @click="saveCurrentSnapshot" /></el-tooltip>
-        <el-tooltip content="导出当前统计"><el-button :icon="Download" circle :loading="exporting" @click="exportCurrent" /></el-tooltip>
-        <el-tooltip content="刷新"><el-button :icon="Refresh" circle :loading="loading" @click="loadAll" /></el-tooltip>
+        <el-tooltip content="删除当前筛选"><el-button :icon="Delete" aria-label="删除当前筛选" :disabled="!savedFilterId" @click="removeSavedFilter" /></el-tooltip>
+        <el-tooltip content="保存当前筛选"><el-button :icon="CollectionTag" aria-label="保存当前筛选" @click="saveCurrentFilter" /></el-tooltip>
+        <el-tooltip content="保存分析快照"><el-button :icon="Camera" aria-label="保存分析快照" @click="saveCurrentSnapshot" /></el-tooltip>
+        <el-tooltip content="导出当前统计"><el-button :icon="Download" aria-label="导出当前统计" :loading="exporting" @click="exportCurrent" /></el-tooltip>
+        <el-tooltip content="刷新统计"><el-button :icon="Refresh" aria-label="刷新统计" :loading="loading" @click="loadAll" /></el-tooltip>
       </div>
     </div>
 
     <div class="scope-band">
-      <el-form inline>
+      <el-button v-if="compact" class="scope-toggle" :aria-expanded="scopeFiltersOpen" aria-controls="statistics-scope-form" @click="scopeFiltersOpen = !scopeFiltersOpen">
+        {{ scopeFiltersOpen ? '收起范围筛选' : '筛选统计范围' }}
+      </el-button>
+      <el-form v-show="!compact || scopeFiltersOpen" id="statistics-scope-form" inline>
         <el-form-item label="项目">
           <el-select v-model="projectId" filterable @change="handleProjectChange">
             <el-option v-for="project in projects" :key="project.id" :label="`${project.project_name}（${project.project_code}）`" :value="project.id" />
@@ -135,9 +138,10 @@
 
 <script setup lang="ts">
 import { pageTitle } from '../../utils/navigation'
+import { useCompactViewport } from '../../utils/useCompactViewport'
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, resolveComponent, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Camera, CollectionTag, Delete, Download, Refresh } from '@element-plus/icons-vue'
+import { Bookmark as CollectionTag, Camera, Download, RefreshCw as Refresh, Trash2 as Delete } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import { BarChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -161,6 +165,8 @@ useCharts([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRen
 
 const projects = ref<Project[]>([])
 const route = useRoute()
+const compact = useCompactViewport()
+const scopeFiltersOpen = ref(false)
 const accounts = ref<TransactionAccount[]>([])
 const people = ref<any[]>([])
 const projectId = ref('')
@@ -482,20 +488,29 @@ const StatisticsContent = defineComponent({
       if (props.chartMode !== 'field' || chartLimit.value === 'all') return filteredItems.value
       return filteredItems.value.slice(0, Number(chartLimit.value))
     })
-    const chartHeight = computed(() => props.chartMode === 'field' ? Math.max(500, chartItems.value.length * 29 + 70) : 500)
+    const compact = useCompactViewport()
+    const chartHeight = computed(() => props.chartMode === 'field'
+      ? Math.max(compact.value ? 240 : 270, chartItems.value.length * 29 + 70)
+      : compact.value ? 280 : 320)
     let chart: ECharts | undefined
     let observer: ResizeObserver | undefined
     const draw = async () => {
       await nextTick(); if (!chartElement.value) return
       chart ||= initChart(chartElement.value)
       const source = props.chartMode === 'field' ? [...chartItems.value].reverse() : chartItems.value
+      const fieldLabelWidth = compact.value ? 84 : 164
+      const chartTheme = getComputedStyle(chartElement.value)
+      const color = (token: string) => chartTheme.getPropertyValue(`--app-${token}`).trim()
+      const secondaryText = color('muted')
+      const gridLine = { lineStyle: { color: color('border'), type: 'dashed' as const } }
+      const axis = { axisLabel: { color: secondaryText }, axisLine: { lineStyle: { color: color('border') } } }
       chart.setOption({
-        animationDuration: 250, color: ['#16845b', '#d05b52'],
-        tooltip: { trigger: 'axis', valueFormatter: (value: number) => `${Number(value).toLocaleString('zh-CN')} 元` },
-        legend: { top: 4, data: ['收入', '支出'] },
-        grid: props.chartMode === 'field' ? { left: 150, right: 24, top: 42, bottom: 28 } : { left: 66, right: 24, top: 42, bottom: 65 },
-        xAxis: props.chartMode === 'field' ? { type: 'value', splitLine: { lineStyle: { color: '#edf1f6' } } } : { type: 'category', data: source.map(item => item.value), axisLabel: { rotate: source.length > 12 ? 35 : 0 } },
-        yAxis: props.chartMode === 'field' ? { type: 'category', data: source.map(item => item.value), axisLabel: { width: 125, overflow: 'truncate' } } : { type: 'value', splitLine: { lineStyle: { color: '#edf1f6' } } },
+        animationDuration: 180, color: [color('chart-income'), color('chart-expense')], textStyle: { color: secondaryText, fontFamily: chartTheme.fontFamily },
+        tooltip: { trigger: 'axis', backgroundColor: color('overlay'), borderColor: color('border'), textStyle: { color: color('text') }, axisPointer: { lineStyle: { color: secondaryText } }, valueFormatter: (value: number) => `${Number(value).toLocaleString('zh-CN')} 元` },
+        legend: { top: 6, right: 12, icon: 'roundRect', itemWidth: 12, textStyle: { color: secondaryText }, data: ['收入', '支出'] },
+        grid: props.chartMode === 'field' ? { left: fieldLabelWidth + 18, right: 18, top: 42, bottom: 28 } : { left: 66, right: 18, top: 42, bottom: 65 },
+        xAxis: props.chartMode === 'field' ? { ...axis, type: 'value', axisLabel: { ...axis.axisLabel, hideOverlap: true }, splitLine: gridLine } : { ...axis, type: 'category', data: source.map(item => item.value), axisLabel: { ...axis.axisLabel, hideOverlap: true, rotate: source.length > (compact.value ? 5 : 12) ? 35 : 0 } },
+        yAxis: props.chartMode === 'field' ? { ...axis, type: 'category', data: source.map(item => item.value), axisLabel: { ...axis.axisLabel, width: fieldLabelWidth, overflow: 'truncate' } } : { ...axis, type: 'value', splitLine: gridLine },
         series: [
           { name: '收入', type: 'bar', data: source.map(item => Number(item.income_amount)), barMaxWidth: 22 },
           { name: '支出', type: 'bar', data: source.map(item => Number(item.expense_amount)), barMaxWidth: 22 },
@@ -504,7 +519,7 @@ const StatisticsContent = defineComponent({
       chart.resize()
     }
     onMounted(() => { draw(); if (chartElement.value) { observer = new ResizeObserver(() => chart?.resize()); observer.observe(chartElement.value) } })
-    watch(() => [props.items, props.chartMode, filters, chartLimit.value], draw, { deep: true })
+    watch(() => [props.items, props.chartMode, filters, chartLimit.value, compact.value], draw, { deep: true })
     onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
     const filterColumn = (label: string, prop: string, mode: 'select' | 'number' | 'date', extra: Record<string, unknown> = {}, render?: (row: any) => any) =>
       h(resolveComponent('el-table-column'), {
@@ -524,8 +539,10 @@ const StatisticsContent = defineComponent({
         h(resolveComponent('el-button'), { link: true, type: 'primary', onClick: clearFilters }, () => '清除全部筛选'),
       ]) : null,
       h('div', { class: 'summary-strip' }, [
-        metric('筛选后分类', filteredItems.value.length), metric('筛选后交易笔数', filteredSummary.value.transaction_count),
-        metric('筛选后收入', money(String(filteredSummary.value.income_amount)), 'income'), metric('筛选后支出', money(String(filteredSummary.value.expense_amount)), 'expense'),
+        metric('交易笔数', filteredSummary.value.transaction_count.toLocaleString('zh-CN')),
+        metric('收入合计', money(String(filteredSummary.value.income_amount)), 'income'),
+        metric('支出合计', money(String(filteredSummary.value.expense_amount)), 'expense'),
+        metric('净流量', money(String(filteredSummary.value.income_amount - filteredSummary.value.expense_amount))),
       ]),
       h('div', { class: 'statistics-grid' }, [
         h('section', { class: 'chart-pane' }, [
@@ -549,13 +566,13 @@ const StatisticsContent = defineComponent({
         ]),
         h('section', { class: 'table-pane' }, [
           h('div', { class: 'pane-heading' }, [h('strong', '统计明细'), h('span', `${filteredItems.value.length}项`)]),
-          h(resolveComponent('el-table'), { data: filteredItems.value, border: true, stripe: true, height: 500, onRowClick: (row: StatisticsRow) => emit('row-click', row) }, () => [
+          h(resolveComponent('el-table'), { data: filteredItems.value, maxHeight: 480, onRowClick: (row: StatisticsRow) => emit('row-click', row) }, () => [
             filterColumn('统计内容', 'value', 'select', { minWidth: 190, fixed: true }),
-            filterColumn('笔数', 'transaction_count', 'number', { width: 95 }),
-            filterColumn('收入', 'income_amount', 'number', { width: 135 }, row => h('span', { class: 'income' }, money(row.income_amount))),
-            filterColumn('支出', 'expense_amount', 'number', { width: 135 }, row => h('span', { class: 'expense' }, money(row.expense_amount))),
-            filterColumn('收支差额', 'net_amount', 'number', { width: 135 }, row => money(row.net_amount)),
-            filterColumn('最大单笔', 'max_amount', 'number', { width: 135 }, row => money(row.max_amount)),
+            filterColumn('笔数', 'transaction_count', 'number', { align: 'right', width: 95 }),
+            filterColumn('收入', 'income_amount', 'number', { align: 'right', width: 135 }, row => h('span', { class: 'income' }, money(row.income_amount))),
+            filterColumn('支出', 'expense_amount', 'number', { align: 'right', width: 135 }, row => h('span', { class: 'expense' }, money(row.expense_amount))),
+            filterColumn('收支差额', 'net_amount', 'number', { align: 'right', width: 135 }, row => money(row.net_amount)),
+            filterColumn('最大单笔', 'max_amount', 'number', { align: 'right', width: 135 }, row => money(row.max_amount)),
             filterColumn('首次交易', 'first_date', 'date', { width: 120 }),
             filterColumn('最后交易', 'last_date', 'date', { width: 120 }),
           ]),
@@ -571,33 +588,76 @@ onMounted(loadProjects)
 </script>
 
 <style scoped>
-.statistics-page{min-width:1080px}.page-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}.page-header h2{margin:0 0 5px}.page-header .muted{margin:0;color:#6d7d92}.header-actions{display:flex;gap:7px;align-items:center}.header-actions .el-select{width:190px}.scope-band{border:1px solid #dbe5ef;background:#f7f9fc;padding:13px 16px 0;margin-bottom:12px}.scope-band .el-form{display:flex;align-items:center;flex-wrap:wrap}.scope-band .el-form-item{margin-bottom:10px;margin-right:22px}.scope-band .el-select{width:270px}.scope-band .el-date-editor{width:255px}.scope-status{display:flex;align-items:center;gap:0;border-top:1px solid #e2e8f0;min-height:48px}.scope-status>div{display:flex;align-items:baseline;gap:9px;padding-right:24px;margin-right:24px;border-right:1px solid #dfe6ef}.scope-status>div:last-of-type{border-right:0}.scope-status span{font-size:12px;color:#7a899d}.scope-status strong{color:#2a405d;font-size:14px}.scope-evidence{display:flex;align-items:center;gap:12px;padding:0 0 10px;color:#68788f;font-size:13px}.account-option{float:right;color:#8090a5;margin-left:18px}.analysis-tabs{background:#fff}:deep(.analysis-tabs>.el-tabs__header){margin:0;border-bottom:1px solid #dfe6ee}:deep(.analysis-tabs>.el-tabs__header .el-tabs__item){height:44px;padding:0 24px;font-weight:600}:deep(.analysis-tabs>.el-tabs__content){padding-top:10px}.analysis-toolbar{display:flex;align-items:center;gap:20px;min-height:56px;padding:8px 12px;border:1px solid #dfe6ee;background:#fafbfd}.dimension-select{display:flex;align-items:center;gap:10px}.dimension-select>span{font-size:12px;color:#718096;white-space:nowrap}.dimension-select .el-select{width:300px}.toolbar-options{display:flex;align-items:center;gap:16px;padding-left:18px;border-left:1px solid #dde5ee}.field-description{margin-left:auto;color:#718096;font-size:12px;max-width:380px;text-align:right;line-height:1.5}.quality-summary{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #dce5f0;margin:12px 0}.quality-summary>div{padding:12px 16px;border-right:1px solid #e3e9f1}.quality-summary>div:last-child{border-right:0}.quality-summary span{display:block;color:#718096;font-size:12px;margin-bottom:5px}.quality-summary strong{font-size:20px;color:#243b5a}.filter-state-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 12px;border-left:3px solid #4d82bd;background:#f2f7fd;color:#526a84;font-size:12px}:deep(.summary-strip){display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #dce5f0;margin:10px 0}:deep(.summary-strip>div){position:relative;padding:11px 16px;border-right:1px solid #e3e9f1}:deep(.summary-strip>div:last-child){border-right:0}:deep(.summary-strip>div::before){content:"";position:absolute;left:0;top:0;right:0;height:2px;background:#547fac}:deep(.summary-strip>div:nth-child(3)::before){background:#16845b}:deep(.summary-strip>div:nth-child(4)::before){background:#d05b52}:deep(.summary-strip span){display:block;color:#718096;font-size:12px;margin-bottom:4px}:deep(.summary-strip strong){font-size:19px;color:#243b5a}.statistics-grid{display:grid;grid-template-columns:minmax(360px,38%) minmax(0,62%);border:1px solid #dce5f0;min-height:548px}.chart-pane,.table-pane{min-width:0;background:#fff}.chart-pane{border-right:1px solid #dce5f0}.pane-heading{height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #e4eaf1}.pane-heading strong{color:#2b405d;font-size:14px}.pane-heading span{font-size:12px;color:#8390a2}:deep(.chart-range-control){display:flex;align-items:center;gap:9px}:deep(.chart-range-control .el-select){width:96px}:deep(.statistics-chart-scroll){height:500px;overflow:auto;scrollbar-gutter:stable}.table-pane :deep(.el-table){border-left:0;border-right:0;border-bottom:0}.coverage-cell{display:grid;grid-template-columns:minmax(120px,1fr) 65px;align-items:center;gap:10px}.warning-text{color:#d05b52!important}.drawer-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;margin-bottom:12px;border-left:3px solid #4d82bd;background:#f3f7fc;color:#536984}.drawer-summary-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.income{color:#16845b!important}.expense{color:#d05b52!important}:deep(.statistics-content .el-table__row){cursor:pointer}:deep(.statistics-content .el-table__row:hover td){background:#edf5ff!important}@media(max-width:1100px){.statistics-grid{grid-template-columns:1fr}.chart-pane{border-right:0;border-bottom:1px solid #dce5f0}:deep(.statistics-chart-scroll){height:420px}.field-description{display:none}}@media(max-width:1200px){.header-actions{flex-wrap:wrap;justify-content:flex-end}.quality-summary{grid-template-columns:repeat(2,1fr)}:deep(.summary-strip){grid-template-columns:repeat(2,1fr)}.scope-status{flex-wrap:wrap;padding:8px 0;gap:8px}.scope-status>div{border-right:0}.toolbar-options{border-left:0;padding-left:0}.analysis-toolbar{flex-wrap:wrap}}
-:deep(.statistics-grid){display:grid;grid-template-columns:minmax(360px,38%) minmax(0,62%);border:1px solid #dce5f0;min-height:548px}
-:deep(.chart-pane),:deep(.table-pane){min-width:0;background:#fff}
-:deep(.chart-pane){border-right:1px solid #dce5f0}
-:deep(.pane-heading){height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #e4eaf1}
-:deep(.pane-heading strong){color:#2b405d;font-size:14px}
-:deep(.pane-heading span){font-size:12px;color:#8390a2}
-:deep(.table-pane .el-table){border-left:0;border-right:0;border-bottom:0}
-@media(max-width:1100px){:deep(.statistics-grid){grid-template-columns:1fr}:deep(.chart-pane){border-right:0;border-bottom:1px solid #dce5f0}}
-</style>
-<style scoped>
-.statistics-page{min-width:0!important}
-.scope-band{border-left:0;border-right:0;background:#f5f7f6}
-@media(max-width:760px){
-  .scope-band .el-form{display:block}
-  .scope-band .el-form-item{margin-right:0}
-  .scope-status>div{margin-right:8px;padding-right:8px;min-width:0}
-  .scope-status strong{overflow-wrap:anywhere}
-  .analysis-toolbar{padding:10px 0;gap:10px;border-left:0;border-right:0}
-  .dimension-select{width:100%;min-width:0;align-items:flex-start;flex-direction:column}
-  .dimension-select .el-select{width:100%}
-  .toolbar-options{flex-wrap:wrap;gap:8px}
-  .scope-evidence{flex-wrap:wrap}
-  :deep(.statistics-grid){grid-template-columns:minmax(0,1fr)}
-  :deep(.pane-heading){height:auto;min-height:46px;gap:8px;flex-wrap:wrap;padding:10px}
-  :deep(.summary-strip>div){padding:10px;min-width:0}
-  :deep(.summary-strip strong){font-size:16px;overflow-wrap:anywhere}
-  .drawer-summary{flex-wrap:wrap}
+.statistics-page { min-width: 0; }
+.page-header { margin-bottom: 16px; }
+.page-header .muted { margin: 4px 0 0; }
+.header-actions .el-select { width: 180px; }
+.scope-band, .analysis-toolbar, :deep(.chart-pane), :deep(.table-pane) {
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+.scope-band { padding: 14px 16px 0; margin-bottom: 16px; }
+.scope-band .el-form { display: flex; align-items: center; flex-wrap: wrap; }
+.scope-band .el-form-item { margin: 0 18px 12px 0; }
+.scope-band .el-select { width: 250px; }
+.scope-band .el-date-editor { width: 255px; }
+.scope-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 18px; min-height: 43px; padding: 10px 0; border-top: 1px solid var(--app-border); }
+.scope-status > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.scope-status span { color: var(--app-muted); font-size: 12px; }
+.scope-status strong { font-size: 13px; overflow-wrap: anywhere; }
+.scope-toggle { min-height: 40px; margin-bottom: 10px; }
+.scope-evidence { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 0 0 10px; color: var(--app-muted); font-size: 13px; }
+.account-option { float: right; margin-left: 18px; color: var(--app-muted); }
+.analysis-tabs :deep(.el-tabs__header) { margin-bottom: 14px; }
+.analysis-tabs :deep(.el-tabs__item) { height: 41px; font-weight: 600; }
+.analysis-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 10px 12px; margin-bottom: 12px; }
+.dimension-select { display: flex; align-items: center; gap: 9px; }
+.dimension-select > span { color: var(--app-muted); font-size: 12px; white-space: nowrap; }
+.dimension-select .el-select { width: min(260px, 100%); }
+.toolbar-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.toolbar-options .el-checkbox { margin-right: 0; }
+.field-description { margin-left: auto; color: var(--app-muted); font-size: 12px; max-width: 340px; line-height: 1.45; }
+.quality-summary, :deep(.summary-strip) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.quality-summary > div, :deep(.summary-strip > div) {
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow);
+}
+.quality-summary span, :deep(.summary-strip span) { display: block; color: var(--app-muted); font-size: 12px; margin-bottom: 7px; }
+.quality-summary strong, :deep(.summary-strip strong) { font-size: clamp(18px, 2.1vw, 28px); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.filter-state-bar, .drawer-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 9px 12px; margin: 10px 0; border-radius: 7px; background: var(--app-accent-soft); color: light-dark(#255457, var(--app-accent)); font-size: 13px; }
+:deep(.statistics-grid) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:deep(.table-pane) { overflow: hidden; }
+:deep(.pane-heading) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 49px; padding: 10px 15px; border-bottom: 1px solid var(--app-border); }
+:deep(.pane-heading strong) { font-size: 15px; }
+:deep(.pane-heading span) { color: var(--app-muted); font-size: 12px; }
+:deep(.chart-range-control) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+:deep(.chart-range-control .el-select) { width: 96px; }
+:deep(.statistics-chart-scroll) { max-height: 416px; overflow: auto; scrollbar-gutter: stable; }
+:deep(.table-pane .el-table__inner-wrapper::before) { display: none; }
+:deep(.statistics-content .el-table__row) { cursor: pointer; }
+.coverage-cell { display: grid; grid-template-columns: minmax(100px, 1fr) 65px; align-items: center; gap: 10px; }
+.warning-text, :deep(.expense) { color: var(--app-negative); }
+:deep(.income) { color: var(--app-positive); }
+.drawer-summary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 800px) {
+  .header-actions .el-select { flex: 1 0 100%; width: 100%; }
+  .scope-band { padding-inline: 10px; }
+  .scope-band .el-form { display: block; }
+  .scope-band .el-form-item { width: 100%; margin-right: 0; }
+  .scope-band :deep(.el-form-item__label) { width: 68px; justify-content: flex-start; }
+  .scope-band .el-select, .scope-band :deep(.date-range-field) { width: 100%; }
+  .dimension-select { width: 100%; min-width: 0; align-items: flex-start; flex-direction: column; }
+  .dimension-select .el-select { width: 100%; }
+  .field-description { margin-left: 0; max-width: none; }
+  .quality-summary, :deep(.summary-strip) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .quality-summary > div, :deep(.summary-strip > div) { padding: 11px 12px; }
+  :deep(.pane-heading) { padding-inline: 11px; }
 }
 </style>

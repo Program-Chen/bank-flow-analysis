@@ -781,7 +781,7 @@ export async function deleteBankIdentifier(id: string): Promise<any> {
   return data
 }
 
-export async function recognizeBankAccount(payload: Record<string, unknown>): Promise<any> {
+export async function recognizeBankAccount(payload: Record<string, unknown>): Promise<import('../types/project').BankRecognition> {
   const { data } = await apiClient.post('/bank-identifiers/recognize', payload)
   return data
 }
